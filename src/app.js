@@ -1244,16 +1244,17 @@
   }
   // ------------------------------------------------------------------ sharing a result
   // A daily game's result as a few lines of text to paste anywhere: the day, the score with the measurement that
-  // settled it where one did, and a row for each color in the order of the trays: a circle of that color for every
+  // settled it where one did, and a row for each color in the order of the trays: a heart of that color for every
   // flower the player holds and a white one for each of the computer's. A ruler marks the color the game turned on.
-  // Emoji circles come in nine colors, which is not quite Lacuna's seven: red, orange, purple and blue are there;
-  // teal borrows the green one and olive the brown; and pink, which has no circle at all, is a cherry blossom.
-  var SHARE_DOT = { red: '\uD83D\uDD34', teal: '\uD83D\uDFE2', olive: '\uD83D\uDFE4', orange: '\uD83D\uDFE0', pink: '\uD83C\uDF38', purple: '\uD83D\uDFE3', blue: '\uD83D\uDD35' };
-  var GOLD_DOT = '\uD83D\uDFE1', WHITE_DOT = '\u26AA', RULER_MARK = '\uD83D\uDCCF';
+  // Hearts, because they are the one set of emoji that comes in all seven of Lacuna's colors (circles and squares
+  // have no pink and no teal): teal is the light blue heart and olive the brown one. The pink and light blue hearts
+  // joined emoji in 2022, so a device that has not been updated since shows those two as empty boxes.
+  var SHARE_HEART = { red: '\u2764\uFE0F', teal: '\uD83E\uDE75', olive: '\uD83E\uDD0E', orange: '\uD83E\uDDE1', pink: '\uD83E\uDE77', purple: '\uD83D\uDC9C', blue: '\uD83D\uDC99' };
+  var WHITE_HEART = '\uD83E\uDD0D', SPARE_HEART = '\uD83D\uDC9B', RULER_MARK = '\uD83D\uDCCF';
   function shareRow(c, mine, theirs, mark) {
-    var dot = SHARE_DOT[COLOR_WORD[c]];
-    // (a color this list does not know falls back to a gold circle and its name)
-    return times(dot || GOLD_DOT, mine) + times(WHITE_DOT, theirs) + (dot ? '' : ' ' + COLOR_WORD[c]) + (mark ? ' ' + RULER_MARK : '');
+    var heart = SHARE_HEART[COLOR_WORD[c]];
+    // (a color this list does not know falls back to a yellow heart and its name)
+    return times(heart || SPARE_HEART, mine) + times(WHITE_HEART, theirs) + (heart ? '' : ' ' + COLOR_WORD[c]) + (mark ? ' ' + RULER_MARK : '');
   }
   function times(str, n) { var out = ''; while (n-- > 0) out += str; return out; }
   // how a measurement settled it, in the words the count used: "by a hair" under a twentieth of a millimetre

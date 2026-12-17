@@ -8,11 +8,11 @@ def check(name, cond, detail=''):
     global ok, bad
     if cond: ok += 1; print('  ok   ' + name)
     else: bad += 1; print('  FAIL ' + name + ('  -> ' + str(detail)[:500] if detail != '' else ''))
-WHITE, RULER = '\u26AA', '\U0001F4CF'
+WHITE, RULER = '\U0001F90D', '\U0001F4CF'
 COLORS = ['red', 'teal', 'olive', 'orange', 'pink', 'purple', 'blue']
-# a circle of its own color for each of the player's flowers: red, green for teal, brown for olive, orange, a cherry
-# blossom for pink (there is no pink circle), purple, blue
-DOTS = ['\U0001F534', '\U0001F7E2', '\U0001F7E4', '\U0001F7E0', '\U0001F338', '\U0001F7E3', '\U0001F535']
+# a heart of its own color for each of the player's flowers: red, light blue for teal, brown for olive, orange, pink,
+# purple, blue; a white heart for each of the computer's
+DOTS = ['\u2764\uFE0F', '\U0001FA75', '\U0001F90E', '\U0001F9E1', '\U0001FA77', '\U0001F49C', '\U0001F499']
 # A stand-in for the player: picks its spots with seeded dice, then lets the count run (fast).
 PLAY = """async (cfg) => { const L = __lacuna.logic, sleep = (ms) => new Promise(r => setTimeout(r, ms)); let s = cfg.seed >>> 0; const rng = () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
   for (let guard = 0; guard < 5000; guard++) { const g = __lacuna.game.state;
