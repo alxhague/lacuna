@@ -8,8 +8,11 @@ def check(name, cond, detail=''):
     global ok, bad
     if cond: ok += 1; print('  ok   ' + name)
     else: bad += 1; print('  FAIL ' + name + ('  -> ' + str(detail)[:500] if detail != '' else ''))
-GOLD, WHITE, RULER = '\U0001F7E1', '\u26AA', '\U0001F4CF'
+WHITE, RULER = '\u26AA', '\U0001F4CF'
 COLORS = ['red', 'teal', 'olive', 'orange', 'pink', 'purple', 'blue']
+# a circle of its own color for each of the player's flowers: red, green for teal, brown for olive, orange, a cherry
+# blossom for pink (there is no pink circle), purple, blue
+DOTS = ['\U0001F534', '\U0001F7E2', '\U0001F7E4', '\U0001F7E0', '\U0001F338', '\U0001F7E3', '\U0001F535']
 # A stand-in for the player: picks its spots with seeded dice, then lets the count run (fast).
 PLAY = """async (cfg) => { const L = __lacuna.logic, sleep = (ms) => new Promise(r => setTimeout(r, ms)); let s = cfg.seed >>> 0; const rng = () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
   for (let guard = 0; guard < 5000; guard++) { const g = __lacuna.game.state;
@@ -42,7 +45,7 @@ def expected(g):
             how = ' on a tie-break' if last['tied'] else ' by a hair' if last['gap'] < 0.05 else ' by %.1f mm' % last['gap']; mark = c
     head = 'Lacuna daily, %s%s' % (label(g['date']), ' (try %d)' % g['tryNo'] if g['tryNo'] > 1 else '')
     lines = [head, ('Won ' if w == 0 else 'Lost ') + '%d\u2013%d' % (won[0], won[1]) + how, '']
-    for k in range(7): lines.append(GOLD * mine[k] + WHITE * theirs[k] + ' ' + COLORS[k] + (' ' + RULER if k == mark else ''))
+    for k in range(7): lines.append(DOTS[k] * mine[k] + WHITE * theirs[k] + (' ' + RULER if k == mark else ''))
     return '\n'.join(lines), bool(how), won
 async def person(br, date, w=890, h=626, store=None):
     ctx = await br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, has_touch=True)
@@ -78,12 +81,11 @@ async def main():
         print('\n'.join('         ' + ln for ln in s['text'].split('\n')))
         check('Share opens the result, written out as it will paste', s['open'] and s['h1'] == 'Share your result' and s['text'] == text, (s['text'], text))
         check('    it names the measurement the game came down to, as the count showed it, and marks that color with a ruler', (' by ' in text.split('\n')[1] or ' on a tie-break' in text.split('\n')[1]) and text.count(RULER) == 1, text.split('\n')[1])
-        rows = s['text'].split('\n')[3:10]; split = [(r.split(' ')[0], r.split(' ')[1]) for r in rows]
-        check('    seven rows of seven circles, gold for the player\u2019s flowers and then white for the computer\u2019s, in the order of the trays',
-              len(rows) == 7 and [w for c, w in split] == COLORS and all(c == GOLD * c.count(GOLD) + WHITE * c.count(WHITE) and c.count(GOLD) + c.count(WHITE) == 7 for c, w in split)
-              and [c.count(GOLD) for c, w in split] == [sum(1 for col, o in g['flowers'] if col == k and o == 0) for k in range(7)], rows)
+        rows = [r.split(' ')[0] for r in s['text'].split('\n')[3:10]]; mine = [sum(1 for col, o in g['flowers'] if col == k and o == 0) for k in range(7)]
+        check('    seven rows of seven, in the order of the trays: each of the player\u2019s flowers in its own color, then the computer\u2019s in white, and no color names',
+              rows == [DOTS[k] * mine[k] + WHITE * (7 - mine[k]) for k in range(7)] and len(set(DOTS + [WHITE, RULER])) == 9 and not any(w in s['text'] for w in COLORS), rows)
         check('    and it is already on the clipboard, and says so ("%s")' % s['say'], s['clip'] == text and s['say'] == 'Copied. Paste it wherever you like.', (s['clip'][:60], s['say']))
-        check('    a screen reader is given it in words, not circle by circle', s['label'].startswith('Lacuna daily, Dec 17. Lost, ') or s['label'].startswith('Lacuna daily, Dec 17. Won, '), s['label'])
+        check('    a screen reader is given it in words, colors named, not circle by circle', (s['label'].startswith('Lacuna daily, Dec 17. Lost, ') or s['label'].startswith('Lacuna daily, Dec 17. Won, ')) and all((' %s, %d to %d' % (COLORS[k], mine[k], 7 - mine[k])) in s['label'] for k in range(7)), s['label'])
         print('         "%s"' % s['label'])
         check('    no link under it here: this is a copy of the file, not the hosted page', 'http' not in s['text'])
         await pg.evaluate("() => navigator.clipboard.writeText('wiped')")
@@ -158,8 +160,8 @@ async def main():
         a = await pg2.evaluate(TXT, ['2027-01-02', dict(base, ruler={'c': 3, 'mm': 0.049, 'tie': False}), 1, ''])
         b = await pg2.evaluate(TXT, ['2027-01-02', dict(base, ruler={'c': 0, 'mm': 0, 'tie': True}), 1, ''])
         c = await pg2.evaluate(TXT, ['2027-01-02', dict(base, ruler={'c': 3, 'mm': 5.96, 'tie': False}), 12, 'https://example.org/lacuna/'])
-        check('a win by under a twentieth of a millimetre is "by a hair", as in the count', a.split('\n')[:2] == ['Lacuna daily, Jan 2', 'Won 4\u20133 by a hair'] and a.split('\n')[6] == GOLD * 4 + WHITE * 3 + ' orange ' + RULER, a)
-        check('a dead heat settled by the next-closest pawns is "on a tie-break"', b.split('\n')[1] == 'Won 4\u20133 on a tie-break' and b.split('\n')[3].endswith('red ' + RULER), b)
+        check('a win by under a twentieth of a millimetre is "by a hair", as in the count', a.split('\n')[:2] == ['Lacuna daily, Jan 2', 'Won 4\u20133 by a hair'] and a.split('\n')[6] == DOTS[3] * 4 + WHITE * 3 + ' ' + RULER and a.split('\n')[3:10] == [DOTS[k] * n + WHITE * (7 - n) + (' ' + RULER if k == 3 else '') for k, n in enumerate([4, 4, 4, 4, 3, 3, 3])], a)
+        check('a dead heat settled by the next-closest pawns is "on a tie-break"', b.split('\n')[1] == 'Won 4\u20133 on a tie-break' and b.split('\n')[3] == DOTS[0] * 4 + WHITE * 3 + ' ' + RULER, b)
         check('the hosted page puts its address under the result, after a blank line', c.split('\n')[0] == 'Lacuna daily, Jan 2 (try 12)' and c.split('\n')[1] == 'Won 4\u20133 by 6.0 mm' and c.split('\n')[-2:] == ['', 'https://example.org/lacuna/'], c)
         links = await pg2.evaluate("() => [__lacuna.daily.linkFor({ protocol: 'https:', origin: 'https://alxhague.github.io', pathname: '/lacuna/' }, true), __lacuna.daily.linkFor({ protocol: 'https:', origin: 'https://alxhague.github.io', pathname: '/lacuna/index.html' }, true), __lacuna.daily.linkFor({ protocol: 'https:', origin: 'https://example.org', pathname: '/x/' }, false), __lacuna.daily.linkFor({ protocol: 'http:', origin: 'http://localhost:8000', pathname: '/' }, true), __lacuna.daily.linkFor({ protocol: 'file:', origin: 'null', pathname: '/home/index.html' }, true)]")
         check('    which is its own address, and only where it is the hosted page over https', links == ['https://alxhague.github.io/lacuna/', 'https://alxhague.github.io/lacuna/', '', '', ''], links)

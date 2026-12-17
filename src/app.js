@@ -1244,9 +1244,17 @@
   }
   // ------------------------------------------------------------------ sharing a result
   // A daily game's result as a few lines of text to paste anywhere: the day, the score with the measurement that
-  // settled it where one did, and a row for each color in the order of the trays, a gold circle for every flower the
-  // player holds and a white one for each of the computer's. A ruler marks the color the game turned on.
+  // settled it where one did, and a row for each color in the order of the trays: a circle of that color for every
+  // flower the player holds and a white one for each of the computer's. A ruler marks the color the game turned on.
+  // Emoji circles come in nine colors, which is not quite Lacuna's seven: red, orange, purple and blue are there;
+  // teal borrows the green one and olive the brown; and pink, which has no circle at all, is a cherry blossom.
+  var SHARE_DOT = { red: '\uD83D\uDD34', teal: '\uD83D\uDFE2', olive: '\uD83D\uDFE4', orange: '\uD83D\uDFE0', pink: '\uD83C\uDF38', purple: '\uD83D\uDFE3', blue: '\uD83D\uDD35' };
   var GOLD_DOT = '\uD83D\uDFE1', WHITE_DOT = '\u26AA', RULER_MARK = '\uD83D\uDCCF';
+  function shareRow(c, mine, theirs, mark) {
+    var dot = SHARE_DOT[COLOR_WORD[c]];
+    // (a color this list does not know falls back to a gold circle and its name)
+    return times(dot || GOLD_DOT, mine) + times(WHITE_DOT, theirs) + (dot ? '' : ' ' + COLOR_WORD[c]) + (mark ? ' ' + RULER_MARK : '');
+  }
   function times(str, n) { var out = ''; while (n-- > 0) out += str; return out; }
   // how a measurement settled it, in the words the count used: "by a hair" under a twentieth of a millimetre
   function margin(ru) { return ru.tie ? 'on a tie-break' : ru.mm < 0.05 ? 'by a hair' : 'by ' + ru.mm.toFixed(1) + ' mm'; }
@@ -1258,7 +1266,7 @@
     lines.push(outcome(res) + ' ' + res.colors[0] + '\u2013' + res.colors[1] + (res.ruler ? ' ' + margin(res.ruler) : ''));
     if (res.counts) {
       lines.push('');
-      for (c = 0; c < L.NCOL; c++) lines.push(times(GOLD_DOT, res.counts[0][c]) + times(WHITE_DOT, res.counts[1][c]) + ' ' + COLOR_WORD[c] + (res.ruler && res.ruler.c === c ? ' ' + RULER_MARK : ''));
+      for (c = 0; c < L.NCOL; c++) lines.push(shareRow(c, res.counts[0][c], res.counts[1][c], !!res.ruler && res.ruler.c === c));
     }
     if (link) lines.push('', link);
     return lines.join('\n');
