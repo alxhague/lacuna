@@ -85,6 +85,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 #title.fit4 .menu li+li{margin-top:0}
 #title.fit4 .menu button{min-height:44px}
 #title.fit4 .menu small{display:none}
+#title.fit5 .menu button{min-height:40px}
+#title.fit5 svg.word{width:60%}
 #title .def{margin:5% 0 0;color:var(--cream-dim);font-size:.94em;line-height:1.35;text-wrap:balance}
 #title .def b{font-weight:600;color:var(--cream)}
 .menu{list-style:none;margin:7% 0 0;padding:0;display:flex;flex-direction:column;align-items:stretch;min-width:62%}
@@ -166,7 +168,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <figure id="figBlocked"></figure>
 
     <h2>When all twelve pawns are down</h2>
-    <p>Every flower still on the pond goes to whoever has the closest pawn. The screen counts them pawn by pawn, and brings out a ruler for the ones too close to call. If the two closest pawns are exactly as far away, each side's next-closest pawn decides.</p>
+    <p>Every flower still on the pond goes to whoever has the closest pawn. The screen counts them pawn by pawn, and brings out a ruler for the ones too close to call. It takes the pawns in whatever order keeps the winner in doubt longest, so the flower that wins the game is the last one it can be. If the two closest pawns are exactly as far away, each side's next-closest pawn decides.</p>
     <figure id="figNear"></figure>
 
     <h2>Winning</h2>
@@ -176,6 +178,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <p>Drag a pawn onto the pond. As it moves it catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line to where you want it, let go, then press <i>Place pawn</i>. Nothing is taken until you do.</p>
     <p>Where several lines pass through the same spot, tap the pawn to step through them. To aim at one pair, start on either flower and pull the pawn toward its match. The mark under a column of your flowers appears when that color is yours.</p>
     <p>Settings, on the title and in the menu, chooses how well the computer plays and who places first against it.</p>
+    <p>The daily game is one pond a day, the same for everyone, against the computer on Medium. The two of you take turns placing first, day by day.</p>
     <p class="note"><a id="videoLink" href="https://www.youtube.com/watch?v=t1hCGml0xXQ" target="_blank" rel="noopener">Watch the rules explainer</a></p>
     <p class="note">Game design Mark Gerrits. Art Nick Liefhebber. Pawn sculpts Lloyd3DProjects. Published by CMYK.</p>
   </div>
@@ -198,6 +201,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <div class="levels" id="levels" role="group" aria-labelledby="hLevel"></div>
     <p class="lvl" aria-live="polite"><b id="levelName"></b> <span id="levelSay"></span></p>
     <p class="note">Six levels. Each wins about seven games in ten against the one before it.</p>
+    <p class="note" id="dailyNote" hidden>The daily game is always played on Medium. This sets the level for other games.</p>
 
     <h2 id="hFirst">Who places first</h2>
     <div class="seg" id="segFirst" role="group" aria-labelledby="hFirst"></div>

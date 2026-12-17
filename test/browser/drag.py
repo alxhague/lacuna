@@ -40,7 +40,7 @@ async def main():
         page.on('pageerror', lambda e: errs.append(str(e)))
         await page.goto(URL); await page.wait_for_timeout(500); await page.evaluate(HELPERS)
         menu = await page.evaluate("() => [...document.querySelectorAll('#mainMenu button')].map(b => b.textContent.trim())")
-        check('title offers exactly two ways to play, then the rules and the settings', menu == ['Two players', 'One playermedium', 'How to play', 'Settings'], menu)
+        check('title offers two players, one player and the daily game, then the rules and the settings', menu[:2] == ['Two players', 'One playermedium'] and menu[2].startswith('Daily game') and menu[3:] == ['How to play', 'Settings'], menu)
         await page.locator('#mainMenu button').nth(0).click(); await page.wait_for_timeout(2300)
         g = await page.evaluate("() => ({ mode: __lacuna.game.mode, rot1: __lacuna.layout.seats[1].rot })")
         check('two players starts straight away, far side turned to face its player', g['mode'] == '2p' and abs(g['rot1'] - 3.14159) < 0.01, g)

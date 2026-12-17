@@ -34,20 +34,24 @@
     del: function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
   };
   // skill: the computer's level, 1 to 6. first: who places first against it ('turns', 'you' or 'computer').
-  // pace: how fast the count plays (0 slow, 1 steady, 2 quick). lastStart, aiStart: who started the last game, to take turns.
+  // pace: how fast the count plays (0 slow, 1 steady, 2 quick); paceSet: the player chose it, in Settings.
+  // lastStart, aiStart: who started the last game, to take turns.
   var OLD_LEVEL = [2, 4, 5];      // the three levels this page had before there were six: easy, medium, hard
   var prefs = (function () {
-    var kept = store.get('lacuna.prefs.v1') || {}, p = Object.assign({ sound: true, skill: 3, first: 'turns', pace: 1, lastStart: -1, aiStart: -1 }, kept);
+    var kept = store.get('lacuna.prefs.v1') || {}, p = Object.assign({ sound: true, skill: 3, first: 'turns', pace: 0, paceSet: false, lastStart: -1, aiStart: -1 }, kept);
     if (kept.skill == null && kept.level != null) p.skill = OLD_LEVEL[kept.level] || 3;
     delete p.level;
-    p.skill = clampSkill(p.skill); if (['turns', 'you', 'computer'].indexOf(p.first) < 0) p.first = 'turns'; if (!(p.pace >= 0 && p.pace <= 2)) p.pace = 1;
+    p.skill = clampSkill(p.skill); if (['turns', 'you', 'computer'].indexOf(p.first) < 0) p.first = 'turns';
+    // The count plays slow unless the player has picked a pace. A pace kept from before slow became the usual one was
+    // never picked: it was written along with everything else the first time a game began.
+    if (!p.paceSet || !(p.pace >= 0 && p.pace <= 2)) { p.pace = 0; p.paceSet = false; }
     return p;
   })();
   function clampSkill(v) { v = Math.round(+v); return v >= 1 && v <= AI.NLEVELS ? v : 3; }
   function savePrefs() { store.set('lacuna.prefs.v1', prefs); }
 
   // ------------------------------------------------------------------ game + view state
-  var G = null;                 // { state, mode: '2p' (across the table) | 'ai' (one player), skill, token }
+  var G = null;                 // { state, mode: '2p' (across the table) | 'ai' (one player), skill, token, daily: its date if it is a daily game }
   var V = { fl: [], pawnT0: [] };   // per-flower view records; drop time per placed pawn
   var ui = freshUI();
   var fx = { ripples: [], won: {}, final: false, pourUntil: 0 };
@@ -1117,8 +1121,10 @@
   // just before, so that coming back plays the count again. A finished game is not kept.
   function savedForm() {
     if (!G) return null;
-    if (G.state.phase === 'over') return G.before && !fx.final ? { state: G.before, mode: G.mode, skill: G.skill } : null;
-    return { state: G.state, mode: G.mode, skill: G.skill };
+    if (G.state.phase === 'over' && !(G.before && !fx.final)) return null;
+    var keep = { state: G.state.phase === 'over' ? G.before : G.state, mode: G.mode, skill: G.skill };
+    if (G.daily) keep.daily = G.daily;
+    return keep;
   }
   function persist() { if (!G) return; var keep = savedForm(); if (keep) store.set('lacuna.save.v1', keep); else store.del('lacuna.save.v1'); }
   function snapshot() { return G && screen === 'game' ? savedForm() : null; }
@@ -1132,10 +1138,13 @@
   function startGame(mode, opts, saved) {
     var start, tok = (G ? G.token : 0) + 1;
     // a game saved before there were six levels carries one of the old three
-    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok };
-    else {
+    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok, daily: saved.daily || null };
+    else if (opts.daily) {
+      // the daily game: the pond and who places first come from the date, and the computer is always the same level
+      G = { state: L.newGame(dailySeed(opts.daily), dailyStart(opts.daily)), mode: 'ai', skill: DAILY_SKILL, token: tok, daily: opts.daily };
+    } else {
       start = opts.start != null ? opts.start : whoStarts(mode, !!opts.again);
-      G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, skill: opts.skill == null ? prefs.skill : clampSkill(opts.skill), token: tok };
+      G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, skill: opts.skill == null ? prefs.skill : clampSkill(opts.skill), token: tok, daily: null };
       prefs.lastStart = start; if (mode === 'ai') prefs.aiStart = start;
       savePrefs();
     }
@@ -1148,7 +1157,41 @@
     if (st.phase === 'resolve') runCount();
     else if (st.phase !== 'over' && !isHuman(st.turn)) computerTurn();
   }
-  function playAgain() { startGame(G.mode, { again: true }); }
+  function playAgain() { startGame(G.mode, G.daily ? { daily: G.daily } : { again: true }); }      // a daily game again: the same pond
+
+  // ------------------------------------------------------------------ the daily game
+  // One pond a day, the same for everyone who plays that day where they are: the scatter, who places first, and the
+  // computer's answer to any position all follow from the date. Always against the same level.
+  var DAILY_SKILL = 3, MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], fakeToday = null;
+  function today() {
+    var d = new Date(), two = function (v) { return (v < 10 ? '0' : '') + v; };
+    return fakeToday || d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  }
+  function hash32(str) {                                              // FNV-1a
+    var h = 2166136261, i;
+    for (i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function dailySeed(date) { return hash32('lacuna daily ' + date); }
+  function dayNumber(date) { var p = date.split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); }
+  function dailyStart(date) { return dayNumber(date) % 2; }           // the player and the computer take turns starting, day by day
+  function dailyLabel(date) { var p = date.split('-'); return MONTHS[+p[1] - 1] + ' ' + (+p[2]); }
+  // the computer's dice for one decision of a daily game: the same for everyone who has reached the same turn
+  function dailyDice(st) { return L.mulberry32(hash32(G.daily + '/' + st.phase + '/' + st.pawns.length)); }
+  // What the player made of each day's pond the first time through, and how often they have played it since.
+  function dailyRecord(date) { var all = store.get('lacuna.daily.v1') || {}; return all[date] || null; }
+  function recordDaily(date, sc) {
+    var all = store.get('lacuna.daily.v1') || {}, days = Object.keys(all).sort(), sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+    if (!all[date]) all[date] = { won: sc.winner === 0, colors: [sc.colorsWon[0], sc.colorsWon[1]], flowers: [sum(sc.counts[0]), sum(sc.counts[1])], plays: 0 };
+    all[date].plays++;
+    while (days.length > 40) delete all[days.shift()];                 // keep six weeks or so
+    store.set('lacuna.daily.v1', all);
+  }
+  function startDaily() {
+    var date = today(), saved = store.get('lacuna.save.v1');
+    if (saved && saved.daily === date && saved.state && saved.state.v === 1 && saved.state.phase !== 'over') startGame(null, null, saved);      // today's, left unfinished: carry on
+    else startGame('ai', { daily: date });
+  }
   function toTitle() {
     if (G) G.token++;
     screen = 'title'; ui = freshUI();
@@ -1188,7 +1231,7 @@
   }
 
   function computerTurn() {
-    var tok = G.token, st = G.state, p = st.turn, rng = Math.random;
+    var tok = G.token, st = G.state, p = st.turn, rng = G.daily ? dailyDice(st) : Math.random;
     ui.lock = true; ui.think = p; refreshSeats();
     // Not before the flowers have settled, or before the seven on offer have all appeared. And where the top level is
     // about to work the end of the game out, which can hold the screen still for a moment at a time, not before the
@@ -1200,7 +1243,7 @@
         ui.bonus = st.flowers[L.chooseBonus(st, rng)].c; sfx.tap(); kick(800);
         return sleep(800).then(function () { if (!G || G.token !== tok) return; ui.think = -1; ui.lock = false; confirmBonus(); });
       }
-      return ponder(st, tok).then(function (m) {
+      return ponder(st, tok, rng).then(function (m) {
         if (!G || G.token !== tok) return;
         if (!m) { ui.think = -1; ui.lock = false; refreshSeats(); return; }
         var r = L.lineCheck(st, m.i, m.j), a = st.flowers[m.i], b = st.flowers[m.j], home = rackScreen(p), dur = reduceMotion ? 1 : 720;
@@ -1219,8 +1262,8 @@
   // The computer's choice of spot. Every level answers at once except the top one near the end of the game, which
   // works the last pawns out exactly: that runs in short bursts so the screen stays alive, for THINK_MS at most.
   var THINK_MS = 1500;
-  function ponder(st, tok) {
-    var th = AI.thinkAbout(st, G.skill, Math.random, { ms: THINK_MS });
+  function ponder(st, tok, rng) {
+    var th = AI.thinkAbout(st, G.skill, rng || Math.random, { ms: THINK_MS });
     return new Promise(function (resolve) {
       (function burst() {
         if (!G || G.token !== tok) { resolve(null); return; }
@@ -1257,20 +1300,26 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function toggleHurry() { hurry = !hurry; sfx.tap(); syncClock(); refreshSeats(); }
 
-  // One pawn at a time, in the order they were placed: light the water nearest to it, draw a line to each flower it is
-  // closest to, send those to its side, clear them off the pond. Flowers too close to call wait for the ruler at the end.
+  // One pawn at a time: light the water nearest to it, draw a line to each flower it is closest to, send those to its
+  // side, clear them off the pond. Flowers too close to call wait for the ruler. The order is the one with the most
+  // suspense (countPlan in logic.js): the flower that wins the game as late as the tally allows, by the ruler if a
+  // close one can be it, and before that the turns with least riding on them first.
   function runCount() {
     var tok = G.token, st = G.state;
     ui = freshUI(); ui.lock = true; hurry = false;
     if (waiting) { clearTimeout(waiting.timer); waiting = null; }
     CK = { v0: 0, stamp: now(), rate: 1 };
     G.before = JSON.parse(JSON.stringify(st));
-    var results = L.resolveAll(st);
+    var results = L.resolveAll(st), by = {};
     persist();
-    var close = results.filter(function (r) { return r.owner >= 0 && r.rivalPawn >= 0 && isFinite(r.rivalD) && r.rivalD - r.d < CLOSE_MM; })
-      .sort(function (a, b) { return (a.rivalD - a.d) - (b.rivalD - b.d); }).slice(0, CLOSE_MAX);
-    var C = cnt = { cells: [], active: null, pending: {}, duel: null, done: false, flash: null, log: [],
+    results.forEach(function (r) { by[r.flower] = r; });
+    var plan = L.countPlan(st, results, { closeMm: CLOSE_MM, closeMax: CLOSE_MAX });
+    var close = plan.ruler.map(function (i) { return by[i]; });       // in the order the ruler will take them
+    // have: what each side holds as the count goes, which is all that anyone watching knows
+    var C = cnt = { cells: [], active: null, pending: {}, duel: null, done: false, flash: null, log: [], plan: plan,
+                    have: [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]],
                     say: st.stuck ? 'No clear lines are left. Every flower goes to the closest pawn.' : 'Every flower left goes to the closest pawn.' };
+    G.before.flowers.forEach(function (f) { if (f.owner >= 0) C.have[f.owner][f.c]++; });
     close.forEach(function (r) { C.pending[r.flower] = true; });
     function alive() { return !!G && G.token === tok && cnt === C; }
     function until(v) { return new Promise(function (res) { waiting = { target: v, done: res, timer: 0 }; armWait(); }); }
@@ -1279,11 +1328,20 @@
 
     (async function () {
       await wait(1500); if (!alive()) return;
-      for (var k = 0; k < st.pawns.length; k++) {
-        var pw = st.pawns[k], p = pw.p, cell = pawnCell(k), reach = 0, m;
-        cell.forEach(function (q) { reach = Math.max(reach, Math.hypot(q[0] - pw.x, q[1] - pw.y)); });
-        var mine = results.filter(function (r) { return r.pawn === k && r.owner >= 0 && !C.pending[r.flower]; }).sort(function (a, b) { return a.d - b.d; });
-        var held = close.filter(function (r) { return r.pawn === k || r.rivalPawn === k; });      // in doubt for this pawn, whichever way it will fall
+      for (var n = 0; n < plan.acts.length; n++) {
+        if (plan.acts[n].ruler) {                                    // the ruler, for the flowers too close to call
+          C.active = null;
+          C.say = cap(word(close.length)) + (close.length === 1 ? ' flower is' : ' flowers are') + ' too close to call. Out comes the ruler.';
+          C.log.push({ ruler: close.length });
+          refreshSeats();
+          await wait(1700); if (!alive()) return;
+          for (var q = 0; q < close.length; q++) { await duel(C, close[q], wait, until, alive); if (!alive()) return; }
+          continue;
+        }
+        var k = plan.acts[n].pawn, pw = st.pawns[k], p = pw.p, cell = pawnCell(k), reach = 0, m;
+        cell.forEach(function (c) { reach = Math.max(reach, Math.hypot(c[0] - pw.x, c[1] - pw.y)); });
+        var mine = plan.acts[n].flowers.map(function (i) { return by[i]; });
+        var held = close.filter(function (r) { return C.pending[r.flower] && (r.pawn === k || r.rivalPawn === k); });      // in doubt for this pawn, whichever way it will fall
         var a = C.active = { pawn: k, p: p, t0: vnow(), links: [], maybe: {}, cell: cell, reach: reach, out: 0 };
         held.forEach(function (r) { a.maybe[r.flower] = true; });
         C.say = 'Closest to this ' + NAMES[p].toLowerCase() + ' pawn: ' + (mine.length ? word(mine.length) + (mine.length === 1 ? ' flower' : ' flowers') : held.length ? 'nothing for sure' : 'nothing') + '.' +
@@ -1301,26 +1359,25 @@
         }
         await wait(mine.length || held.length ? 650 : 300); if (!alive()) return;
         for (m = 0; m < mine.length; m++) {                          // ...then score them one at a time: each lands before the next leaves
+          var wins = mine[m].flower === plan.decider;
+          if (wins) {                                                // a breath before the flower that wins the game
+            C.say = 'This one wins the game for ' + NAMES[p] + '.'; C.log.push({ wins: mine[m].flower, pawn: k });
+            refreshSeats(); sfx.drum();
+            await wait(1300); if (!alive()) return;
+          }
           a.links[m].gone = vnow();
-          await scoreFlower(mine[m].flower, p, wait); if (!alive()) return;
+          await scoreFlower(mine[m].flower, p, wait, wins ? 1.5 : 1); if (!alive()) return;
+          C.have[p][mine[m].c]++;
         }
         a.out = vnow(); C.cells.push({ poly: cell, p: p, t0: a.out });
         await wait(260); if (!alive()) return;
       }
       C.active = null;
-      if (close.length) {
-        // tightest call last; calls that can still turn a color come after those that cannot
-        var have0 = tally(st, C);
-        close.sort(function (x, y) { return (stillOpen(have0, x.c) ? 1 : 0) - (stillOpen(have0, y.c) ? 1 : 0) || (y.rivalD - y.d) - (x.rivalD - x.d); });
-        C.say = cap(word(close.length)) + (close.length === 1 ? ' flower is' : ' flowers are') + ' too close to call. Out comes the ruler.';
-        refreshSeats();
-        await wait(1700); if (!alive()) return;
-        for (var q = 0; q < close.length; q++) { await duel(C, close[q], wait, until, alive); if (!alive()) return; }
-      }
       C.done = true; kick(900);
       await wait(650); if (!alive()) return;
       fx.final = true; ui.lock = false; G.before = null; persist(); sfx.win();
       var sc = L.score(st);
+      if (G.daily) recordDaily(G.daily, sc);
       if (sc.winner >= 0) {
         C.flash = { p: sc.winner, t0: now() };
         st.pawns.forEach(function (pn, n) { if (pn.p === sc.winner) fx.ripples.push({ x: pn.x, y: pn.y, t0: now() + n * 80, color: METAL[sc.winner] }); });
@@ -1329,20 +1386,15 @@
     })();
   }
   // One flower leaves the pond, crosses to its side and lands, with a note that climbs as that color fills up.
+  // slow: how much longer than usual the crossing takes (the flower that wins the game takes its time).
   var FLY = 640;
-  async function scoreFlower(i, p, wait) {
-    sendToTray(i, p, 0, FLY / Math.max(1, CK.rate)); sfx.lift();
-    await wait(FLY + 30);
+  async function scoreFlower(i, p, wait, slow) {
+    var fly = FLY * (slow || 1);
+    sendToTray(i, p, 0, fly / Math.max(1, CK.rate)); sfx.lift();
+    await wait(fly + 30);
     sfx.score(V.fl[i].si + 1);
     await wait(240);
   }
-  // What each side holds for sure, leaving out the flowers still waiting for the ruler.
-  function tally(st, C) {
-    var have = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]];
-    st.flowers.forEach(function (f, i) { if (f.owner >= 0 && !C.pending[i]) have[f.owner][f.c]++; });
-    return have;
-  }
-  function stillOpen(have, c) { return have[0][c] < 4 && have[1][c] < 4; }
   // How far the glass ends up pushed in (mm either side of center), how fast it goes there, and how slowly the rulers
   // finish, all set by how close the call is, so that the last moment can be followed at that magnification.
   function duelOptics(d) {
@@ -1363,16 +1415,22 @@
     return rounds;
   }
   async function duel(C, r, wait, until, alive) {
-    var st = G.state, have = tally(st, C), won = [0, 0], rounds = duelRounds(st, r), c, i, k, d = null, tied = false;
+    var st = G.state, have = C.have, won = [0, 0], rounds = duelRounds(st, r), c, i, k, d = null, tied = false;
     for (c = 0; c < 7; c++) { if (have[0][c] >= 4) won[0]++; else if (have[1][c] >= 4) won[1]++; }
-    var forColor = have[0][r.c] === 3 && have[1][r.c] === 3, forGame = forColor && won[0] === 3 && won[1] === 3;   // three each and this is the seventh
+    // What rides on it, from what both sides can see: taking this flower would give a side the color (1) or, if that
+    // is its fourth color, the game (2). Either pawn may turn out the closer, as far as anyone watching knows.
+    var open = have[0][r.c] < 4 && have[1][r.c] < 4, can = [0, 1].map(function (s) { return open && have[s][r.c] === 3 ? (won[s] === 3 ? 2 : 1) : 0; });
+    var forGame = can[0] === 2 && can[1] === 2, oneGame = forGame ? -1 : can[0] === 2 ? 0 : can[1] === 2 ? 1 : -1, forColor = can[0] >= 1 && can[1] >= 1;
+    var oneColor = forColor || oneGame >= 0 ? -1 : can[0] === 1 ? 0 : can[1] === 1 ? 1 : -1;
     for (k = 0; k < rounds.length; k++) {
       var a = rounds[k].mine, b = rounds[k].rival, gap = b.d - a.d;
       tied = gap <= 1e-9;
       d = C.duel = duelOptics({ flower: r.flower, c: r.c, owner: r.owner, pawn: a.pawn, rival: b.pawn, d: a.d, rd: b.d, t0: vnow(), lead: 900,
                                 run: 2600 + 1600 * (1 - clamp(gap / CLOSE_MM, 0, 1)), hit: 0, out: 0, loupe: null, lo: null });
       C.say = k ? 'The next-closest pawns decide it.' : forGame ? 'Too close to call. This one decides the game.'
-        : forColor ? 'Too close to call. This one decides the ' + COLOR_WORD[r.c] + ' flowers.' : 'Too close to call\u2026';
+        : oneGame >= 0 ? 'Too close to call. If ' + NAMES[oneGame] + ' is closer, ' + NAMES[oneGame] + ' wins the game.'
+        : forColor ? 'Too close to call. This one decides the ' + COLOR_WORD[r.c] + ' flowers.'
+        : oneColor >= 0 ? 'Too close to call. If ' + NAMES[oneColor] + ' is closer, the ' + COLOR_WORD[r.c] + ' flowers are ' + NAMES[oneColor] + '\u2019s.' : 'Too close to call\u2026';
       refreshSeats(); sfx.drum();
       // ticks that slow as the rulers creep in; together they last exactly as long as the run
       var steps = Math.round(d.run / 175), sum = 0, due = d.t0 + d.lead;
@@ -1382,7 +1440,7 @@
       d.hit = vnow();
       if (tied) sfx.tie(); else sfx.hit(r.owner);
       C.say = tied ? 'Dead level, at ' + a.d.toFixed(2) + ' mm each.' : NAMES[r.owner] + ' is closer, by ' + (gap < 0.05 ? 'a hair' : gap.toFixed(1) + ' mm') + '.';
-      C.log.push({ duel: r.flower, round: k, tied: tied, owner: r.owner, gap: gap, forColor: forColor, forGame: forGame });
+      C.log.push({ duel: r.flower, round: k, tied: tied, owner: r.owner, gap: gap, forColor: forColor, forGame: forGame, oneGame: oneGame, oneColor: oneColor });
       refreshSeats();
       await wait(tied ? 1700 : 1900); if (!alive()) return;
       d.out = vnow();
@@ -1393,7 +1451,8 @@
       await wait(1500); if (!alive()) return;
     }
     delete C.pending[r.flower];
-    await scoreFlower(r.flower, r.owner, wait); if (!alive()) return;
+    await scoreFlower(r.flower, r.owner, wait, r.flower === C.plan.decider ? 1.5 : 1); if (!alive()) return;
+    C.have[r.owner][r.c]++;
     C.duel = null;
   }
 
@@ -1457,10 +1516,12 @@
   function backItem(fn) { var li = el('li'), b = el('button', 'back', 'Back'); b.addEventListener('click', fn); li.appendChild(b); return li; }
   function buildMainMenu() {
     var m = $('mainMenu'), saved = store.get('lacuna.save.v1'); m.textContent = '';
-    if (saved && saved.state && saved.state.v === 1 && saved.state.phase !== 'over')
-      m.appendChild(menuItem(4, 'Continue', saved.mode === 'ai' ? 'one player' : 'two players', function () { startGame(null, null, saved); }));
+    var date = today(), rec = dailyRecord(date), live = saved && saved.state && saved.state.v === 1 && saved.state.phase !== 'over';
+    // today's daily game left unfinished is carried on from its own row; any other game in hand has a row of its own
+    if (live && saved.daily !== date) m.appendChild(menuItem(4, 'Continue', saved.daily ? 'daily game' : saved.mode === 'ai' ? 'one player' : 'two players', function () { startGame(null, null, saved); }));
     m.appendChild(menuItem(0, 'Two players', null, function () { startGame('2p', {}); }));
     m.appendChild(menuItem(1, 'One player', SKILLS[prefs.skill - 1][0].toLowerCase(), function () { startGame('ai', {}); }));
+    m.appendChild(menuItem(3, 'Daily game', live && saved.daily === date ? 'continue' : rec ? (rec.won ? 'won ' : 'lost ') + rec.colors[0] + '\u2013' + rec.colors[1] : dailyLabel(date), startDaily));
     // the two that are not games sit side by side underneath, to leave the pool to the rest
     var more = el('li', 'more');
     [['How to play', 'how'], ['Settings', 'settings']].forEach(function (it) {
@@ -1472,7 +1533,7 @@
   // The title has to fit inside the pool. Where it does not, the pawns shrink, then the definition goes, then the pawns,
   // and last the rows close up.
   function fitTitle() {
-    var steps = ['', ' fit1', ' fit1 fit2', ' fit1 fit2 fit3', ' fit1 fit2 fit3 fit4'], kids = titleEl.children, k;
+    var steps = ['', ' fit1', ' fit1 fit2', ' fit1 fit2 fit3', ' fit1 fit2 fit3 fit4', ' fit1 fit2 fit3 fit4 fit5'], kids = titleEl.children, k;
     if (titleEl.hidden || !kids.length) return;
     for (k = 0; k < steps.length; k++) {
       titleEl.className = 'center' + steps[k];
@@ -1484,7 +1545,7 @@
     m.appendChild(menuItem(1, 'Back to the game', null, closeSheets));
     m.appendChild(menuItem(5, 'How to play', null, function () { $('pause').hidden = true; openSheet('how'); }));
     m.appendChild(menuItem(2, 'Settings', null, function () { $('pause').hidden = true; openSheet('settings'); }));
-    m.appendChild(menuItem(0, 'Start over', 'new scatter', function () { startGame(G.mode, { skill: G.skill, start: G.state.start }); }));
+    m.appendChild(menuItem(0, 'Start over', G.daily ? 'same pond' : 'new scatter', function () { startGame(G.mode, G.daily ? { daily: G.daily } : { skill: G.skill, start: G.state.start }); }));
     m.appendChild(menuItem(6, 'Leave this game', null, function () { persist(); toTitle(); }));
   }
   var SHEETS = ['how', 'pause', 'settings'];
@@ -1523,17 +1584,18 @@
       var b = el('button'); b.innerHTML = flowerSVG(SKILL_FLOWER[k]); b.setAttribute('aria-label', 'Level ' + (k + 1) + ', ' + sk[0]);
       b.addEventListener('click', function () {
         audioUnlock(); prefs.skill = k + 1; savePrefs();
-        if (G && G.mode === 'ai') { G.skill = k + 1; persist(); }      // takes effect from the computer's next pawn
+        if (G && G.mode === 'ai' && !G.daily) { G.skill = k + 1; persist(); }      // takes effect from the computer's next pawn
         sfx.score(k + 1); refreshSettings();
       });
       $('levels').appendChild(b);
     });
     choices($('segFirst'), [['turns', 'Take turns'], ['you', 'You'], ['computer', 'The computer']], function (v) { prefs.first = v; });
-    choices($('segPace'), [[0, 'Slow'], [1, 'Steady'], [2, 'Quick']], function (v) { prefs.pace = v; });
+    choices($('segPace'), [[0, 'Slow'], [1, 'Steady'], [2, 'Quick']], function (v) { prefs.pace = v; prefs.paceSet = true; });
     choices($('segSound'), [[true, 'On'], [false, 'Off']], function (v) { prefs.sound = v; });
   }
   function refreshSettings() {
-    var k = G && G.mode === 'ai' && screen === 'game' ? G.skill : prefs.skill;
+    var inGame = G && screen === 'game', k = inGame && G.mode === 'ai' && !G.daily ? G.skill : prefs.skill;
+    $('dailyNote').hidden = !(inGame && G.daily);
     function press(id, v) { Array.prototype.forEach.call($(id).children, function (b) { b.setAttribute('aria-pressed', b._v === v ? 'true' : 'false'); }); }
     Array.prototype.forEach.call($('levels').children, function (b, i) {
       b.classList.toggle('lit', i < k); b.classList.toggle('on', i === k - 1); b.setAttribute('aria-pressed', i === k - 1 ? 'true' : 'false');
@@ -1629,7 +1691,8 @@
     audit: audit, runCount: function () { runCount(); }, resetView: resetView, refresh: refreshSeats, get count() { return cnt; }, set count(v) { cnt = v; }, get clock() { return CK; }, rate: setRate, loupeSpot: loupeSpot, duelOptics: duelOptics, lines: turnLines, liftVec: liftVec, snapR: snapR, holdR: holdR,
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
-    logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
+    logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, commit: commitMove,
+    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
     matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; },
     offerScreen: function (c) { var q = offerSpot(c); return { x: matX(q.x), y: matY(q.y), size: q.size * LO.k }; }, pour: pour
   };

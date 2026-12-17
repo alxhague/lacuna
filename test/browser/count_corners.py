@@ -49,14 +49,14 @@ async def main():
         check('still stopped on the how-to-play sheet', d['rate'] == 0 and d['logn'] == a['logn'], d)
         await page.locator('#how [data-close]').click(); await page.wait_for_timeout(900)
         e = await page.evaluate(STATE)
-        check('and picks up where it left off when the sheet closes', e['rate'] == 1 and e['vt'] > c['vt'] + 500 and e['logn'] >= a['logn'], e)
+        check('and picks up where it left off when the sheet closes', e['rate'] == 0.7 and e['vt'] > c['vt'] + 500 and e['logn'] >= a['logn'], e)
         # speed up, then pause and resume: it should come back at the faster pace
         await page.locator('#seat0 .acts button.quiet').click(); await page.wait_for_timeout(60)
         await page.locator('#menuBtn').click(); await page.wait_for_timeout(100); r0 = (await page.evaluate(STATE))['rate']
         await page.evaluate("() => [...document.querySelectorAll('#pauseMenu button')].find(x => x.textContent.includes('Back to the game')).click()"); await page.wait_for_timeout(100); r1 = (await page.evaluate(STATE))
         check('a sped-up count resumes sped up, and the button offers to slow down', r0 == 0 and r1['rate'] == 5 and r1['btn'] == ['Slow down'], (r0, r1['rate'], r1['btn']))
         await page.locator('#seat0 .acts button.quiet').click(); await page.wait_for_timeout(60); r2 = await page.evaluate(STATE)
-        check('Slow down returns it to the normal pace', r2['rate'] == 1 and r2['btn'] == ['Speed up'], (r2['rate'], r2['btn']))
+        check('Slow down returns it to the usual pace', r2['rate'] == 0.7 and r2['btn'] == ['Speed up'], (r2['rate'], r2['btn']))
 
         print('turning the screen while the ruler is out')
         await page.evaluate("() => __lacuna.rate(10)")

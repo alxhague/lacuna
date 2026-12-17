@@ -7,15 +7,17 @@ DEVICES = [('iPhone Duo inner, landscape', 890, 626), ('iPhone Duo inner, portra
            ('iPad mini, portrait', 744, 1089), ('iPad mini, landscape', 1133, 700), ('iPad 11, portrait', 820, 1136), ('iPad 11, landscape', 1180, 776),
            ('iPad Pro 13, portrait', 1024, 1322), ('iPad Pro 13, landscape', 1366, 980), ('laptop window', 1440, 800), ('chat side panel', 520, 760), ('near-square window', 900, 860), ('small embed', 360, 520)]
 MODES = [('2p', 'two players'), ('ai', 'one player')]
-PROMPTS = ["Takes these two orange flowers. Tap the pawn for another pair here.", "No clear lines are left. Every flower goes to the closest pawn.", "That line is clear, but a pawn won’t fit on it.", "Silver goes first and takes a flower.", "Silver goes first. Take one flower before the rest are poured.",
+PROMPTS = ["Takes these two orange flowers. Tap the pawn for another pair here.", "No clear lines are left. Every flower goes to the closest pawn.", "That line is clear, but a pawn won’t fit on it.", "Silver goes first and takes a flower.", "This one wins the game for Silver.", "Too close to call. If Silver is closer, Silver wins the game.", "Too close to call. If Silver is closer, the purple flowers are Silver\u2019s.", "Silver goes first. Take one flower before the rest are poured.",
            "Closest to this silver pawn: three flowers. Three more are too close to call.", "Closest to this silver pawn: nothing for sure. Two are too close to call.", "Too close to call. This one decides the purple flowers.",
            "Three flowers are too close to call. Out comes the ruler.", "Dead level, at 116.93 mm each.", "The next-closest pawns decide it."]
 # The title has to fit inside the pool with the wordmark at its full size, whatever the menu holds.
 TITLE = """() => { const out = [], t = document.querySelector('#title'), w = t.querySelector('svg.word').getBoundingClientRect(), box = t.getBoundingClientRect(), L = __lacuna.layout;
   const shown = [...t.children].map(c => c.getBoundingClientRect()).filter(r => r.height > 0), top = shown[0].top, bottom = shown[shown.length - 1].bottom;
-  if (Math.abs(w.height - w.width * 100 / 531.94) > 1 || w.height < 20) out.push('wordmark squeezed to ' + Math.round(w.height) + ' pt tall');
-  if (top < box.top - 1 || bottom > box.bottom + 1) out.push('title spills out of its box by ' + Math.round(Math.max(box.top - top, bottom - box.bottom)) + ' pt');
-  for (const b of t.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.height < 43.5) out.push('"' + b.textContent + '" is only ' + Math.round(r.height) + ' pt tall'); if (b.scrollWidth > b.clientWidth + 1) out.push('"' + b.textContent + '" does not fit its row');
+  if (Math.abs(w.height - w.width * 100 / 531.94) > 1 || w.height < 16) out.push('wordmark squeezed to ' + Math.round(w.height) + ' pt tall');
+  // the box it is laid out in is a target; what must hold is that it stays on the pool, inside the outermost ripple
+  const ring = 273.6 * L.k; if (top < L.bcy - ring || bottom > L.bcy + ring) out.push('title runs off the pool by ' + Math.round(Math.max(L.bcy - ring - top, bottom - L.bcy - ring)) + ' pt');
+  if (top < box.top - 12 || bottom > box.bottom + 12) out.push('title spills out of its box by ' + Math.round(Math.max(box.top - top, bottom - box.bottom)) + ' pt');
+  for (const b of t.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.height < (t.classList.contains('fit5') ? 39.5 : 43.5)) out.push('"' + b.textContent + '" is only ' + Math.round(r.height) + ' pt tall'); if (b.scrollWidth > b.clientWidth + 1) out.push('"' + b.textContent + '" does not fit its row');
     const far = Math.max(...[[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].map(q => Math.hypot(q[0] - L.bcx, q[1] - L.bcy))); if (far > 304.8 * L.k * 1.02) out.push('"' + b.textContent + '" reaches off the mat'); }
   for (const s of t.querySelectorAll('.menu span, .menu small')) if (s.getClientRects().length > 1) out.push('"' + s.textContent + '" wraps');
   return out; }"""

@@ -297,6 +297,162 @@
              winner: won[0] >= needC ? 0 : won[1] >= needC ? 1 : -1 };
   }
 
+  // ---- the order of the count ---------------------------------------------------------------
+  // The count can take the pawns in any order and come out the same. This picks the order with the most suspense.
+  // In order of importance:
+  //   1. the flower that wins the game is scored as late as the final tally allows: last of all, where it can be;
+  //   2. that flower is one the ruler has to settle, if a close one can be it;
+  //   3. the ruler comes out as late as it can;
+  //   4. before that, more rides on each flower the later it is scored: flowers in colors already settled go first,
+  //      then flowers in colors still open, then the ones that settle a color, the winner's after the loser's.
+  // results: what resolveAll returned. opts.closeMm: two rival pawns nearer than this to being level on a flower make
+  // it one for the ruler; opts.closeMax: at most this many get it, the tightest (one more if that one wins the game).
+  // Returns { acts, ruler, decider, rulerFinish, after, winner }. acts, in order, are { pawn, flowers } for a pawn's
+  // turn, with the flowers it is plainly closest to in the order to score them, and { ruler: flowers } for the ruler.
+  // decider is the flower that wins the game (-1: nobody wins), after the number of flowers scored once it has.
+  function countPlan(state, results, opts) {
+    opts = opts || {};
+    var closeMm = opts.closeMm == null ? 6 : opts.closeMm, closeMax = opts.closeMax == null ? 3 : opts.closeMax;
+    var F = state.flowers, np = state.pawns.length, need = Math.floor(PER / 2) + 1, needC = Math.floor(NCOL / 2) + 1, k, c;
+    var res = results.filter(function (r) { return r.owner >= 0 && r.pawn >= 0; }), N = res.length, counted = {};
+    var pre = new Int8Array(2 * NCOL), tot = new Int8Array(2 * NCOL), wonAll = [0, 0];
+    res.forEach(function (r) { counted[r.flower] = true; });
+    for (k = 0; k < F.length; k++) if (F[k].owner >= 0 && !counted[k]) pre[F[k].owner * NCOL + F[k].c]++;      // held before the count
+    for (k = 0; k < 2 * NCOL; k++) tot[k] = pre[k];
+    res.forEach(function (r) { tot[r.owner * NCOL + r.c]++; });
+    for (c = 0; c < NCOL; c++) { if (tot[c] >= need) wonAll[0]++; else if (tot[NCOL + c] >= need) wonAll[1]++; }
+    var W = wonAll[0] >= needC ? 0 : wonAll[1] >= needC ? 1 : -1;
+    var close = res.filter(function (r) { return r.rivalPawn >= 0 && isFinite(r.rivalD) && r.rivalD - r.d < closeMm; })
+      .sort(function (a, b) { return (a.rivalD - a.d) - (b.rivalD - b.d); });
+
+    // The best order when these flowers are the ruler's. Every order of the pawns' turns is weighed, with the ruler
+    // coming out once, between any two of them or at the end.
+    function build(ruler) {
+      var inRuler = {}, groups = [], acts = [], empty = [], a, i, mask, b, s;
+      ruler.forEach(function (r) { inRuler[r.flower] = true; });
+      for (k = 0; k < np; k++) groups.push([]);
+      res.forEach(function (r) { if (!inRuler[r.flower]) groups[r.pawn].push(r); });
+      for (k = 0; k < np; k++) { if (groups[k].length) acts.push({ pawn: k, list: groups[k] }); else empty.push(k); }
+      var m = acts.length, B = ruler.length ? 2 : 1, FULL = (1 << m) - 1, S = (FULL + 1) * B, W2 = 2 * NCOL;
+      // what each side holds, and how many flowers are scored, after any set of turns
+      var cnt = new Int8Array((FULL + 1) * W2), done = new Int16Array(FULL + 1), delta = [], blockDelta = new Int8Array(W2);
+      for (a = 0; a < m; a++) { var dl = new Int8Array(W2); acts[a].list.forEach(function (r) { dl[r.owner * NCOL + r.c]++; }); delta.push(dl); }
+      ruler.forEach(function (r) { blockDelta[r.owner * NCOL + r.c]++; });
+      for (i = 0; i < W2; i++) cnt[i] = pre[i];
+      for (mask = 1; mask <= FULL; mask++) {
+        var low = mask & -mask, ai = 31 - Math.clz32(low), from = (mask ^ low) * W2, to = mask * W2;
+        for (i = 0; i < W2; i++) cnt[to + i] = cnt[from + i] + delta[ai][i];
+        done[mask] = done[mask ^ low] + acts[ai].list.length;
+      }
+      var have = new Int8Array(W2), won = [0, 0], decAt = 0, decRuler = false, decFlower = -1;
+      var when = new Int8Array(NCOL * PER), used = new Uint8Array(NCOL * PER), add = new Int8Array(NCOL);      // one pawn can be closest to every flower left
+      // Plays one act from the position in `have`, moving it on. Returns the act's worth: each flower's stake times how
+      // late it comes. The flower with least riding on it goes first. If the game is won during this act, the color
+      // whose fourth flower wins it is chosen to leave the fewest flowers for afterwards, and that flower is held back
+      // until everything that can go before it has gone.
+      function play(list, offset, isRuler, out) {
+        var n = list.length, worth = 0, t, j, side;
+        won[0] = won[1] = 0;
+        for (c = 0; c < NCOL; c++) { if (have[c] >= need) won[0]++; else if (have[NCOL + c] >= need) won[1]++; }
+        var decided = W < 0 || won[W] >= needC;
+        for (j = 0; j < n; j++) { when[j] = 0; used[j] = 0; }       // when: 0 before the winning flower, 1 it, 2 after
+        if (!decided) {
+          var Q = [], needed = needC - won[W], pick = -1, pickCost = Infinity, pickTie = Infinity;
+          for (c = 0; c < NCOL; c++) add[c] = 0;
+          for (j = 0; j < n; j++) if (list[j].owner === W) add[list[j].c]++;
+          for (c = 0; c < NCOL; c++) if (have[W * NCOL + c] < need && have[W * NCOL + c] + add[c] >= need) Q.push(c);
+          if (Q.length >= needed) {
+            // The winner takes Q.length colors in this act and wins on the needed-th. Any colors beyond that must wait,
+            // one flower short, until after; so must every flower the deciding color has to spare.
+            Q.forEach(function (cs) {
+              var waits = [], cost = have[W * NCOL + cs] + add[cs] - need, tie = 0, u;
+              Q.forEach(function (o) { if (o !== cs) waits.push(1 + have[W * NCOL + o] + add[o] - need); });
+              waits.sort(function (x, y) { return x - y; });
+              for (u = 0; u < Q.length - needed; u++) cost += waits[u];
+              if (isRuler) { tie = Infinity; for (u = 0; u < n; u++) if (list[u].owner === W && list[u].c === cs) tie = Math.min(tie, list[u].rivalD - list[u].d); }   // the tightest call decides
+              if (cost < pickCost || (cost === pickCost && tie < pickTie)) { pick = cs; pickCost = cost; pickTie = tie; }
+            });
+            var rest = Q.filter(function (o) { return o !== pick; }).sort(function (x, y) { return (have[W * NCOL + x] + add[x]) - (have[W * NCOL + y] + add[y]) || x - y; }).slice(0, Q.length - needed);
+            Q.forEach(function (cs) {
+              if (cs !== pick && rest.indexOf(cs) < 0) return;
+              // this color's flowers here, in the order they would otherwise go: a pawn's nearest first, the ruler's loosest call first
+              var mine = [], short = need - 1 - have[W * NCOL + cs], spare = have[W * NCOL + cs] + add[cs] - need, u;
+              for (u = 0; u < n; u++) if (list[u].owner === W && list[u].c === cs) mine.push(u);
+              mine.sort(function (x, y) { return isRuler ? (list[y].rivalD - list[y].d) - (list[x].rivalD - list[x].d) : list[x].d - list[y].d; });
+              if (cs !== pick) for (u = short; u < mine.length; u++) when[mine[u]] = 2;
+              else if (isRuler) { for (u = 0; u < spare; u++) when[mine[u]] = 2; when[mine[mine.length - 1]] = 1; }      // the tightest call wins it; the loosest wait
+              else { when[mine[short]] = 1; for (u = short + 1; u < mine.length; u++) when[mine[u]] = 2; }
+            });
+          }
+        }
+        for (t = 1; t <= n; t++) {
+          var bi = -1, bk = Infinity, bs = 0, bClinch = false;
+          for (j = 0; j < n; j++) {
+            if (used[j]) continue;
+            var r = list[j], o = r.owner, open = have[r.c] < need && have[NCOL + r.c] < need, st;
+            var clinch = open && have[o * NCOL + r.c] === need - 1;
+            if (!open) st = 0;                                      // that color is settled: nothing rides on it
+            else if (isRuler) {                                     // either side may be the closer, as far as anyone watching knows
+              st = 1;
+              for (side = 0; side < 2; side++) if (have[side * NCOL + r.c] === need - 1) st = Math.max(st, won[side] === needC - 1 ? 10 : 4);
+            } else st = clinch ? (o === W ? 5 : 4) : 1;
+            // among equals: a pawn's nearest flower first; the tightest call for the ruler last
+            var key = when[j] * 1e6 + st * 10 + (clinch ? 1 : 0) + (isRuler ? -(r.rivalD - r.d) / 100 : Math.min(r.d, 900) / 1e4);
+            if (key < bk) { bk = key; bi = j; bs = st; bClinch = clinch; }
+          }
+          var q = list[bi]; used[bi] = 1;
+          worth += (offset + t) * bs * (isRuler ? 3 : 1);
+          have[q.owner * NCOL + q.c]++;
+          if (bClinch) {
+            won[q.owner]++;
+            if (!decided && q.owner === W && won[W] >= needC) { decided = true; decAt = offset + t; decRuler = isRuler; decFlower = q.flower; }
+          }
+          if (out) out.push(q.flower);
+        }
+        return worth;
+      }
+      var val = new Float64Array(S).fill(-Infinity), par = new Int8Array(S).fill(-1), v, g, ns, off;
+      val[0] = 0;
+      for (mask = 0; mask <= FULL; mask++) for (b = 0; b < B; b++) {
+        s = mask * B + b; v = val[s]; if (v === -Infinity) continue;
+        off = done[mask] + (b ? ruler.length : 0);
+        for (a = 0; a <= m; a++) {
+          if (a < m ? (mask & (1 << a)) !== 0 : (B === 1 || b === 1)) continue;
+          for (i = 0; i < W2; i++) have[i] = cnt[mask * W2 + i] + (b ? blockDelta[i] : 0);
+          decAt = 0;
+          g = a < m ? play(acts[a].list, off, false) : play(ruler, off, true) + off * 1e5;
+          if (decAt) g += decAt * 1e8 + (decRuler ? 5e7 : 0);
+          ns = a < m ? (mask | (1 << a)) * B + b : s + 1;
+          if (v + g > val[ns]) { val[ns] = v + g; par[ns] = a; }
+        }
+      }
+      // walk the best order back, then play it forward to list each act's flowers
+      var seq = [], out = { acts: [], ruler: [], decider: -1, rulerFinish: false, after: 0, winner: W }, at = 0;
+      for (s = S - 1; s > 0; s = a < m ? ((Math.floor(s / B)) ^ (1 << a)) * B + (s % B) : s - 1) { a = par[s]; seq.push(a); }
+      seq.reverse();
+      empty.forEach(function (e) { out.acts.push({ pawn: e, flowers: [] }); });       // pawns closest to nothing go first
+      for (i = 0; i < W2; i++) have[i] = pre[i];
+      seq.forEach(function (a) {
+        var order = []; decAt = 0;
+        play(a < m ? acts[a].list : ruler, at, a === m, order);
+        if (decAt) { out.decider = decFlower; out.rulerFinish = decRuler; out.after = N - decAt; }
+        at += order.length;
+        if (a < m) out.acts.push({ pawn: acts[a].pawn, flowers: order }); else { out.acts.push({ ruler: order }); out.ruler = order; }
+      });
+      return out;
+    }
+
+    var top = close.slice(0, closeMax), plan = build(top), alt, x;
+    // A close flower beyond those gets the ruler as well if that lets the ruler settle the game without more flowers
+    // left over afterwards. (x, not k: build has k for its own loops.)
+    if (W >= 0 && !plan.rulerFinish) for (x = closeMax; x < close.length; x++) {
+      if (close[x].owner !== W) continue;
+      alt = build(top.concat([close[x]]));
+      if (alt.rulerFinish && alt.after <= plan.after) { plan = alt; break; }
+    }
+    return plan;
+  }
+
   // ---- a plain computer player ---------------------------------------------------------------
   // The page's computer is in ai.js. This one is the same thinking written the obvious way, state by state: the tests
   // use it to play games out, and ai.js is checked against it.
@@ -395,7 +551,7 @@
     FLOWER_R: FLOWER_R, PAWN_R: PAWN_R, SCATTER_R: SCATTER_R, NCOL: NCOL, PER: PER, NPAWN: NPAWN,
     setShapes: setShapes, mulberry32: mulberry32, distPointSeg: distPointSeg,
     scatter: scatter, newGame: newGame, lineCheck: lineCheck, pawnSpans: pawnSpans, snapToSpans: snapToSpans,
-    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll,
+    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll, countPlan: countPlan,
     score: score, candidates: candidates, evaluate: evaluate, chooseMove: chooseMove, chooseBonus: chooseBonus,
     applyMove: applyMove
   };

@@ -10,8 +10,9 @@ On an iPhone or iPad, open it in Safari and choose Share → Add to Home Screen.
 
 - The starting player takes one flower before the pour, so only its color is a choice. The other 48 are then scattered on the pond at their real size relative to the mat, so lines are blocked the way they are on the table.
 - You place by dragging a pawn onto the pond. It catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line, let go, then press Place pawn.
-- At the end it counts pawn by pawn, and measures the close calls with a ruler under a magnifier.
+- At the end it counts pawn by pawn, one flower at a time, and measures the close calls with a ruler under a magnifier. It takes the pawns in the order that keeps the winner in doubt longest: the flower that wins the game is scored as late as the tally allows, and by the ruler where a close one can be it.
 - Two players get controls facing each of them. One player gets a computer opponent at six levels.
+- The daily game is one pond a day, the same for everyone, against the computer on Medium. The scatter, who places first and the computer's dice all follow from the date where the player is, so two people who make the same moves get the same game.
 - Settings holds the computer's level, who places first against it, how fast the end count plays, and sound.
 - A game in progress is kept on the device, so closing the page doesn't lose it.
 
@@ -25,9 +26,9 @@ The whole game is `index.html`. It has no dependencies and makes no network requ
 
 | File | What is in it |
 | --- | --- |
-| `src/logic.js` | The rules: the scatter, which lines are clear, where a pawn fits, the count and scoring. No drawing code; the tests use it directly. It also holds a plain reference player, which the tests play games with. |
+| `src/logic.js` | The rules: the scatter, which lines are clear, where a pawn fits, the count and scoring, and the order the count is played in. No drawing code; the tests use it directly. It also holds a plain reference player, which the tests play games with. |
 | `src/ai.js` | The computer player and its six levels. It builds lookup tables from the rules once per scatter, so it can try every spot, test the replies and, at the top level, play out the last four pawns exactly. |
-| `src/app.js` | Everything on screen: layout for each screen shape, drawing, dragging, the end count, sound, menus, settings, saving. |
+| `src/app.js` | Everything on screen: layout for each screen shape, drawing, dragging, the end count, the daily game, sound, menus, settings, saving. |
 | `src/index.template.html` | Page shell, styles, and the how-to-play and settings sheets. |
 | `src/shapes.js` | Turns the flower art into the outlines the rules use for blocking. |
 | `assets/` | Art prepared from the production files: flower tokens and wordmark as paths (`vectors.json`), the pond's ripples (`pond.json`), the mat border, and the two pawns rendered from the sculpt. |
@@ -39,8 +40,9 @@ The whole game is `index.html`. It has no dependencies and makes no network requ
 
     node test/rules.test.js
     node test/ai.test.js
+    node test/count.test.js
 
-The first checks the rules engine against the rulebook's placement and scoring examples and plays 500 random games. The second checks the computer player against the rules engine: the same legal spots, the same count, and endgames that agree with a plain exhaustive search. It takes about half a minute.
+The first checks the rules engine against the rulebook's placement and scoring examples and plays 500 random games. The second checks the computer player against the rules engine: the same legal spots, the same count, and endgames that agree with a plain exhaustive search. It takes about half a minute. The third checks the order of the end count on 400 finished games against a search written another way: no order of the pawns' turns leaves fewer flowers to score after the one that wins the game.
 
 ## The computer's levels
 
@@ -67,6 +69,7 @@ The browser tests drive the built page in headless Chromium through Playwright (
     python3 test/browser/count.py           # the end-of-game count
     python3 test/browser/count_corners.py   # pausing, rotating, early endings, leaving and returning
     python3 test/browser/settings.py        # the settings sheet, and that the game does what it says
+    python3 test/browser/daily.py           # the daily game: same pond, same computer, what is kept
     python3 test/browser/layout_audit.py    # nothing overlaps or leaves the screen, on 18 screen sizes
     python3 test/browser/play_through.py    # a whole game played by dragging
     python3 test/browser/think_time.py      # how long the computer takes to choose, at every level
