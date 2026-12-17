@@ -43,10 +43,17 @@ test('the starting player takes one flower, then places first', () => {
 });
 
 console.log('lines (the rulebook\'s placement examples)');
-test('two matching flowers with nothing between: clear, pawn anywhere along it', () => {
+test('two matching flowers with nothing between: clear, and the pawn fits anywhere between them but not on them', () => {
   const s = mk([flower(0, 0, 1), flower(100, 0, 1)]);
-  const r = L.lineCheck(s, 0, 1);
-  assert.ok(r.ok); assert.deepStrictEqual(r.spans, [[0, 1]]);
+  const r = L.lineCheck(s, 0, 1), edge = (L.PAWN_R + L.FLOWER_R) / 100;      // pawn and flower edge to edge
+  assert.ok(r.ok); assert.strictEqual(r.spans.length, 1);
+  assert.ok(Math.abs(r.spans[0][0] - edge) < 1e-6 && Math.abs(r.spans[0][1] - (1 - edge)) < 1e-6);
+});
+test('two matching flowers too close together for a pawn to stand between them: clear line, no room', () => {
+  const gap = 2 * (L.PAWN_R + L.FLOWER_R);                                       // centers this far apart: the pawn just fits
+  assert.strictEqual(L.lineCheck(mk([flower(0, 0, 1), flower(gap - 0.5, 0, 1)]), 0, 1).reason, 'noroom');
+  const r = L.lineCheck(mk([flower(0, 0, 1), flower(gap + 0.5, 0, 1)]), 0, 1);
+  assert.ok(r.ok); assert.ok(r.spans[0][1] - r.spans[0][0] < 0.02);
 });
 test('C: different colors never connect', () => {
   const s = mk([flower(0, 0, 6), flower(100, 0, 3)]);
@@ -113,13 +120,17 @@ test('A: one pawn collects one pair only, even on a crossing of two clear lines'
   // and that pawn now blocks the crossing line for everyone
   assert.strictEqual(L.lineCheck(s, 2, 3).reason, 'blocked');
 });
-test('the pawn may stand anywhere on the line, ends included; turn passes', () => {
+test('the pawn may stand anywhere between the two flowers, off the middle too, but never over either of them; turn passes', () => {
   const s = mk([flower(0, 0, 2), flower(80, 60, 2), flower(200, 0, 1), flower(200, 60, 1)]);
   L.place(s, 0, 1, 0.25);
   assert.ok(Math.abs(s.pawns[0].x - 20) < 1e-9 && Math.abs(s.pawns[0].y - 15) < 1e-9);
   assert.strictEqual(s.turn, 1);
-  L.place(s, 2, 3, 1);
-  assert.deepStrictEqual([s.pawns[1].x, s.pawns[1].y, s.pawns[1].p], [200, 60, 1]);
+  assert.throws(() => L.place(s, 2, 3, 1), /no room/);        // on top of the far flower
+  assert.throws(() => L.place(s, 2, 3, 0.1), /no room/);      // overlapping the near one
+  const edge = L.snapToSpans(L.lineCheck(s, 2, 3).spans, 1);  // as far along as it can go: touching the far flower
+  L.place(s, 2, 3, edge);
+  assert.strictEqual(s.pawns[1].p, 1);
+  assert.ok(Math.abs((60 - s.pawns[1].y) - (L.PAWN_R + L.FLOWER_R)) < 1e-5 && s.pawns[1].x === 200);
 });
 test('cannot place where the pawn would displace a flower or pawn', () => {
   const s = mk([flower(0, 0, 6), flower(0, 100, 6), flower(-9, 50, 2)]);
@@ -127,7 +138,7 @@ test('cannot place where the pawn would displace a flower or pawn', () => {
   const s2 = mk([flower(0, 0, 6), flower(0, 100, 6)], [{ x: 12, y: 50, p: 1 }]);
   assert.ok(L.lineCheck(s2, 0, 1).ok);
   assert.throws(() => L.place(s2, 0, 1, 0.5), /no room/);
-  L.place(s2, 0, 1, 0.1);
+  L.place(s2, 0, 1, 0.2);
 });
 test('blocked and mismatched lines are refused', () => {
   const s = mk([flower(0, 0, 5), flower(100, 0, 5), flower(50, 0, 4), flower(0, 60, 1)]);
@@ -169,7 +180,7 @@ test('no winner is declared before a side holds 4 colors', () => {
 });
 
 console.log('whole games');
-test('500 random games: 12 pawns, every flower claimed, exactly one winner, counts add up', () => {
+test('500 random games: 12 pawns, never set down over a flower, every flower claimed, exactly one winner, counts add up', () => {
   let firstWins = 0, stuck = 0, minPairs = Infinity;
   for (let seed = 1; seed <= 500; seed++) {
     const rng = L.mulberry32(seed * 7919), g = L.newGame(seed, seed % 2);
@@ -178,9 +189,11 @@ test('500 random games: 12 pawns, every flower claimed, exactly one winner, coun
     while (g.phase === 'place') {
       const pairs = L.legalPairs(g); minPairs = Math.min(minPairs, pairs.length);
       const p = pairs[Math.floor(rng() * pairs.length)], sp = p.spans[Math.floor(rng() * p.spans.length)];
-      const before = g.turn;
+      const before = g.turn, onMat = g.flowers.filter(f => f.owner === -1);      // every flower there when the pawn goes down, its own two included
       L.place(g, p.i, p.j, sp[0] + (sp[1] - sp[0]) * rng());
       assert.strictEqual(g.flowers[p.i].owner, before);
+      const pw = g.pawns[g.pawns.length - 1];
+      onMat.forEach(f => assert.ok(Math.hypot(pw.x - f.x, pw.y - f.y) >= L.PAWN_R + L.FLOWER_R - 1e-4, 'a pawn was set down over a flower'));
     }
     if (g.stuck) { stuck++; continue; }
     assert.strictEqual(g.pawns.length, 12);

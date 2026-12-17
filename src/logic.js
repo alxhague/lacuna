@@ -154,7 +154,9 @@
   }
 
   // Stretches of the line (as t from 0 at flower i to 1 at flower j) where a pawn fits without
-  // touching any other flower or pawn. The two flowers being collected do not count: they leave.
+  // overlapping any flower or pawn. That includes the two flowers being collected: the pawn goes
+  // down before they are picked up, so it has to fit between them. Distances at the count are
+  // still measured from the pawn's center.
   function pawnSpans(state, i, j) {
     var F = state.flowers, a = F[i], b = F[j];
     var dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, cut = [], k;
@@ -169,7 +171,7 @@
       cut.push([t0, t1]);
     }
     for (k = 0; k < F.length; k++) {
-      if (k === i || k === j || F[k].owner !== -1) continue;
+      if (F[k].owner !== -1) continue;
       forbid(F[k].x, F[k].y, PAWN_R + FLOWER_R - 1e-6);
     }
     for (k = 0; k < state.pawns.length; k++) forbid(state.pawns[k].x, state.pawns[k].y, 2 * PAWN_R - 1e-6);

@@ -42,6 +42,7 @@ checks the rules engine against the rulebook's placement and scoring examples, a
 The browser tests drive the built page in headless Chromium through Playwright (`pip install playwright`, then `playwright install chromium`, or point `CHROME` at a browser you already have):
 
     python3 test/browser/drag.py            # dragging, snapping, confirming
+    python3 test/browser/spacing.py         # a pawn needs room: never over a flower, its own two included
     python3 test/browser/count.py           # the end-of-game count
     python3 test/browser/count_corners.py   # pausing, rotating, early endings, leaving and returning
     python3 test/browser/layout_audit.py    # nothing overlaps or leaves the screen, on 18 screen sizes

@@ -9,7 +9,9 @@ window.T = {
   async drag(pts, kind) { T.fire('pointerdown', pts[0].x, pts[0].y, kind); for (let i = 1; i < pts.length; i++) { await T.wait(6); T.fire('pointermove', pts[i].x, pts[i].y, kind); } await T.wait(6); const e = pts[pts.length - 1]; T.fire('pointerup', e.x, e.y, kind); },
   tap(x, y, kind) { T.fire('pointerdown', x, y, kind); T.fire('pointerup', x, y, kind); },
   path(a, b, n) { const out = []; for (let i = 0; i <= n; i++) out.push({ x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n }); return out; },
-  near(ln, x, y) { const L = __lacuna.logic, dx = ln.bx - ln.ax, dy = ln.by - ln.ay; const t = L.snapToSpans(ln.spans, Math.max(0, Math.min(1, ((x - ln.ax) * dx + (y - ln.ay) * dy) / (dx * dx + dy * dy)))); return { t, d: Math.hypot(ln.ax + dx * t - x, ln.ay + dy * t - y) * __lacuna.layout.k }; },
+  near(ln, x, y) { const L = __lacuna.logic, dx = ln.bx - ln.ax, dy = ln.by - ln.ay, l2 = dx * dx + dy * dy; const tp = Math.max(0, Math.min(1, ((x - ln.ax) * dx + (y - ln.ay) * dy) / l2)), t = L.snapToSpans(ln.spans, tp), ends = (L.PAWN_R + L.FLOWER_R) / Math.sqrt(l2);
+    let d = Math.hypot(ln.ax + dx * t - x, ln.ay + dy * t - y); if (tp < ends || tp > 1 - ends) d = Math.min(d, Math.hypot(ln.ax + dx * tp - x, ln.ay + dy * tp - y));      // over one of the line's own flowers still reaches the line
+    return { t, d: d * __lacuna.layout.k }; },
   sel() { const s = __lacuna.ui.sel; return s ? { i: s.line.i, j: s.line.j, t: s.t } : null; },
   // a line and a spot on it where no other clear line comes within `clear` snap radii
   lonely(clear) { const lines = __lacuna.lines(), R = __lacuna.snapR(); for (const ln of lines) for (const sp of ln.spans) for (const f of [0.5, 0.3, 0.7]) { const t = sp[0] + (sp[1] - sp[0]) * f, x = ln.ax + (ln.bx - ln.ax) * t, y = ln.ay + (ln.by - ln.ay) * t;
@@ -137,6 +139,7 @@ async def main():
 
         # --- sliding along a line straight through a crossing keeps the line
         if cr:
+            await page.keyboard.press('Escape'); await page.wait_for_timeout(350)      # pawn back on the rack, so the first touch is not a touch on the waiting pawn
             sl = await page.evaluate("""async (cr) => { const lines = __lacuna.lines(), R = __lacuna.snapR(), A = lines.find(l => l.i === cr.a[0] && l.j === cr.a[1]);
                 const at = (t) => ({ x: A.ax + (A.bx - A.ax) * t, y: A.ay + (A.by - A.ay) * t });
                 const alone = (t) => A.spans.some(sp => t >= sp[0] && t <= sp[1]) && lines.every(o => o === A || T.near(o, at(t).x, at(t).y).d > R);

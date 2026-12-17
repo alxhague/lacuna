@@ -301,7 +301,7 @@
   function resetView(pour) {
     var t = now(), F = G.state.flowers, slots = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]];
     V.fl = F.map(function (f) {
-      var v = { loc: 'mat', sp: -1, sc: f.c, si: 0, fly: null, pourT0: 0, pourDur: 0, px: 0, py: 0 };
+      var v = { loc: 'mat', sp: -1, sc: f.c, si: 0, fly: null, land: 0, pourT0: 0, pourDur: 0, px: 0, py: 0 };
       if (f.owner >= 0) { v.loc = 'tray'; v.sp = f.owner; v.si = slots[f.owner][f.c]++; }
       if (pour && !reduceMotion) {
         var d = Math.hypot(f.x, f.y) / L.SCATTER_R, a = Math.atan2(f.y, f.x) + (Math.random() - 0.5) * 1.2;
@@ -323,11 +323,11 @@
     for (var i = 0; i < V.fl.length; i++) if (V.fl[i].loc !== 'mat' && V.fl[i].sp === p && V.fl[i].sc === c) n++;
     return n;
   }
-  function sendToTray(i, p, delay) {
+  function sendToTray(i, p, delay, dur) {
     var v = V.fl[i], f = G.state.flowers[i];
     v.si = traySlotCount(p, f.c); v.sp = p; v.loc = 'fly';
-    v.fly = { t0: now() + (delay || 0), dur: reduceMotion ? 1 : 560, x: f.x, y: f.y, rot: f.rot };
-    kick(700 + (delay || 0));
+    v.fly = { t0: now() + (delay || 0), dur: reduceMotion ? 1 : dur || 560, x: f.x, y: f.y, rot: f.rot };
+    kick((dur || 560) + 500 + (delay || 0));
   }
   function flowerPose(i, t) {
     var f = G.state.flowers[i], v = V.fl[i], pose;
@@ -345,7 +345,7 @@
     if (v.loc === 'tray') return end;
     var fl = v.fly, w = clamp((t - fl.t0) / fl.dur, 0, 1), k = easeInOut(w);
     var x0 = matX(fl.x), y0 = matY(fl.y), dx = end.x - x0, dy = end.y - y0, d = Math.hypot(dx, dy) || 1, lift = Math.sin(Math.PI * w) * d * 0.1;
-    if (w >= 1) { v.loc = 'tray'; v.fly = null; return end; }
+    if (w >= 1) { v.loc = 'tray'; v.fly = null; v.land = t; return end; }
     return { x: lerp(x0, end.x, k) + (-dy / d) * lift, y: lerp(y0, end.y, k) + (dx / d) * lift,
              size: lerp(LO.flower, end.size, k) * (1 + 0.28 * Math.sin(Math.PI * w)), rot: lerp(fl.rot, end.rot, k), a: 1 };
   }
@@ -423,7 +423,10 @@
       if (v.loc === 'tray') continue;
       if (v.loc === 'fly') { flying.push(i); continue; }
       pose = flowerPose(i, t); if (pose.a <= 0) continue;
-      var mul = showSel && (i === sel.line.i || i === sel.line.j) ? 1.16 : 1, al = 1;
+      var mul = 1, al = 1;
+      if (showSel && (i === sel.line.i || i === sel.line.j)) {     // stands proud, but never into a pawn waiting right beside it
+        var sq = selPoint(); mul = clamp((Math.hypot(sq.x - F[i].x, sq.y - F[i].y) - L.PAWN_R) / L.FLOWER_R, 1, 1.16);
+      }
       if (counting) {                                              // only what is being counted right now stays lit
         var lk = linkOf[i];
         if (du) al = i === du.flower ? 1 : 0.2;
@@ -463,7 +466,13 @@
 
     // both sides of the table
     drawSeat(0, t); drawSeat(1, t);
-    for (i = 0; i < F.length; i++) { if (V.fl[i].loc === 'tray') { pose = flowerPose(i, t); drawFlower(F[i].c, pose.x, pose.y, pose.size, pose.rot, seatAlpha(V.fl[i].sp, F[i].c)); } }
+    for (i = 0; i < F.length; i++) {
+      var tv = V.fl[i]; if (tv.loc !== 'tray') continue;
+      pose = flowerPose(i, t);
+      var lu = tv.land ? (t - tv.land) / 340 : 1, bump = lu < 1 && !reduceMotion ? 1 + 0.45 * Math.sin(Math.PI * lu) * (1 - lu) : 1;      // a flower that has just landed makes itself known
+      drawFlower(F[i].c, pose.x, pose.y, pose.size * bump, pose.rot, lu < 1 ? 1 : seatAlpha(tv.sp, F[i].c));
+      if (lu < 1) ring(pose.x, pose.y, pose.size * 0.5 + 2 + 9 * easeOut(lu), METAL[tv.sp], 1.5, (1 - lu) * 0.9);
+    }
     flying.forEach(function (j) {
       var fv = V.fl[j], g0 = F[j];
       if (fv.fly && t < fv.fly.t0) { drawFlower(g0.c, matX(g0.x), matY(g0.y), LO.flower, g0.rot, 1); return; }   // still waiting its turn to lift off
@@ -834,10 +843,14 @@
     return linesCache;
   }
   // Closest spot on a line where a pawn may stand, to a point on the mat. d is in screen points.
+  // A pawn cannot stand on the two flowers it is collecting, but holding it over either of them still reaches the
+  // line: it waits beside the flower, at the nearest spot where it fits.
   function nearestOn(ln, x, y) {
-    var dx = ln.bx - ln.ax, dy = ln.by - ln.ay;
-    var t = L.snapToSpans(ln.spans, clamp(((x - ln.ax) * dx + (y - ln.ay) * dy) / (dx * dx + dy * dy), 0, 1));
-    return { t: t, d: Math.hypot(ln.ax + dx * t - x, ln.ay + dy * t - y) * LO.k };
+    var dx = ln.bx - ln.ax, dy = ln.by - ln.ay, l2 = dx * dx + dy * dy;
+    var tp = clamp(((x - ln.ax) * dx + (y - ln.ay) * dy) / l2, 0, 1), t = L.snapToSpans(ln.spans, tp);
+    var d = Math.hypot(ln.ax + dx * t - x, ln.ay + dy * t - y), ends = (L.PAWN_R + L.FLOWER_R) / Math.sqrt(l2);
+    if (tp < ends || tp > 1 - ends) d = Math.min(d, Math.hypot(ln.ax + dx * tp - x, ln.ay + dy * tp - y));
+    return { t: t, d: d * LO.k };
   }
   function selPoint() { var ln = ui.sel.line; return { x: lerp(ln.ax, ln.bx, ui.sel.t), y: lerp(ln.ay, ln.by, ui.sel.t) }; }
   function snapR() { return clamp(LO.pawn * 0.5, 9, 15); }        // how close the pawn must come to catch a line
@@ -861,13 +874,13 @@
       return { p: ui.back.p, x: lerp(ui.back.x, home.x, e), y: lerp(ui.back.y, home.y, e), on: false, a: 1, scale: lerp(1.12, home.s / LO.pawn, e) };
     }
     if (st.phase !== 'place' || p < 0) return null;
-    if (ui.sel) { var q = selPoint(); x = matX(q.x); y = matY(q.y); on = true; }
+    if (ui.sel) { var q = selPoint(); x = matX(q.x); y = matY(q.y); on = true; scale = 1; }     // set down on a line: its true size, so it can be seen to fit
     else if (ui.held && ui.cur) { x = matX(ui.cur.x); y = matY(ui.cur.y); a = 0.8; }
     else return null;
     var from = ui.auto || ui.enter;
     if (from) {
       u = clamp((t - from.t0) / from.dur, 0, 1);
-      if (u < 1) { e = easeInOut(u); x = lerp(from.x, x, e); y = lerp(from.y, y, e); scale = lerp(from.s / LO.pawn, 1.12, e); on = on && u > 0.82; }
+      if (u < 1) { e = easeInOut(u); x = lerp(from.x, x, e); y = lerp(from.y, y, e); scale = lerp(from.s / LO.pawn, scale, e); on = on && u > 0.82; }
       else if (!ui.auto) ui.enter = null;
     }
     return { p: p, x: x, y: y, on: on, a: a, scale: scale };
@@ -1004,7 +1017,7 @@
       onPawn = Math.hypot(p.x - sx, p.y - sy) <= zone;
       // touching the pawn, or the spot just behind it where a steering finger rests, picks it up without moving it
       if (L.distPointSeg(p.x, p.y, sx, sy, sx - lift.x, sy - lift.y).d <= zone) grab = { x: sx - p.x, y: sy - p.y };
-      from = { x: sx, y: sy, s: LO.pawn * 1.12 };
+      from = { x: sx, y: sy, s: LO.pawn };
     } else from = rackScreen(st.turn);
     ui.back = null; ui.flash = null; ui.note = null;
     ui.drag = { kind: 'pawn', lx: p.x, ly: p.y, lt: t, t0: t, path: 0, vx: 0, vy: 0, lift: lift, grab: grab || { x: 0, y: 0 }, kept: !!grab, onPawn: onPawn, hadSel: !!ui.sel };
@@ -1194,7 +1207,7 @@
     syncClock(); refreshSeats(); kick(0);
 
     (async function () {
-      await wait(1300); if (!alive()) return;
+      await wait(1500); if (!alive()) return;
       for (var k = 0; k < st.pawns.length; k++) {
         var pw = st.pawns[k], p = pw.p, cell = pawnCell(k), reach = 0, m;
         cell.forEach(function (q) { reach = Math.max(reach, Math.hypot(q[0] - pw.x, q[1] - pw.y)); });
@@ -1206,23 +1219,22 @@
           (held.length ? ' ' + cap(word(held.length)) + (mine.length ? ' more' : '') + (held.length === 1 ? ' is' : ' are') + ' too close to call.' : '');
         C.log.push({ pawn: k, took: mine.length, held: held.length });
         sfx.pawnUp(p); refreshSeats();
-        await wait(440); if (!alive()) return;
-        for (m = 0; m < mine.length; m++) {
+        await wait(520); if (!alive()) return;
+        for (m = 0; m < mine.length; m++) {                          // first show everything this pawn is closest to...
           a.links.push({ flower: mine[m].flower, t0: vnow(), gone: 0, maybe: false }); sfx.link(m, p);
-          await wait(270); if (!alive()) return;
+          await wait(330); if (!alive()) return;
         }
         for (m = 0; m < held.length; m++) {
           a.links.push({ flower: held[m].flower, t0: vnow(), gone: 0, maybe: true }); sfx.maybe();
-          await wait(250); if (!alive()) return;
+          await wait(300); if (!alive()) return;
         }
-        await wait(mine.length || held.length ? 540 : 260); if (!alive()) return;
-        for (m = 0; m < mine.length; m++) {
-          a.links[m].gone = vnow(); sendToTray(mine[m].flower, p, 0); sfx.take(0);
-          await wait(140); if (!alive()) return;
+        await wait(mine.length || held.length ? 650 : 300); if (!alive()) return;
+        for (m = 0; m < mine.length; m++) {                          // ...then score them one at a time: each lands before the next leaves
+          a.links[m].gone = vnow();
+          await scoreFlower(mine[m].flower, p, wait); if (!alive()) return;
         }
-        if (mine.length) { await wait(460); if (!alive()) return; }
         a.out = vnow(); C.cells.push({ poly: cell, p: p, t0: a.out });
-        await wait(200); if (!alive()) return;
+        await wait(260); if (!alive()) return;
       }
       C.active = null;
       if (close.length) {
@@ -1244,6 +1256,14 @@
       }
       refreshSeats(); kick(2600);
     })();
+  }
+  // One flower leaves the pond, crosses to its side and lands, with a note that climbs as that color fills up.
+  var FLY = 640;
+  async function scoreFlower(i, p, wait) {
+    sendToTray(i, p, 0, FLY / Math.max(1, CK.rate)); sfx.lift();
+    await wait(FLY + 30);
+    sfx.score(V.fl[i].si + 1);
+    await wait(240);
   }
   // What each side holds for sure, leaving out the flowers still waiting for the ruler.
   function tally(st, C) {
@@ -1301,8 +1321,8 @@
       C.duel = null; C.say = NAMES[r.owner] + ' has a pawn to spare, and takes it.'; refreshSeats();
       await wait(1500); if (!alive()) return;
     }
-    delete C.pending[r.flower]; sendToTray(r.flower, r.owner, 0); sfx.take(0);
-    await wait(720); if (!alive()) return;
+    delete C.pending[r.flower];
+    await scoreFlower(r.flower, r.owner, wait); if (!alive()) return;
     C.duel = null;
   }
 
@@ -1335,6 +1355,8 @@
     pour: function () { for (var i = 0; i < 22; i++) tone(500 + Math.random() * 700, 0.05, 'triangle', 0.05, 0.1 + i * 0.045 + Math.random() * 0.03); },
     pawnUp: function (p) { tone(p === 0 ? 392 : 329.6, 0.22, 'sine', 0.11); tone(p === 0 ? 784 : 659.3, 0.16, 'sine', 0.04, 0.02); },
     link: function (n, p) { tone((p === 0 ? 587.3 : 493.9) * Math.pow(2, Math.min(n, 9) / 6), 0.26, 'triangle', 0.10); },
+    lift: function () { tone(430 + Math.random() * 40, 0.06, 'triangle', 0.08); },
+    score: function (n) { var f = 523.3 * Math.pow(2, (Math.min(n, 7) - 1) / 6); tone(f, 0.18, 'triangle', 0.12); tone(f * 2, 0.12, 'sine', 0.04, 0.01); },
     tie: function () { tone(1568, 0.8, 'sine', 0.10); tone(1318.5, 0.8, 'sine', 0.10); tone(104, 0.24, 'sine', 0.26, 0, 60); },
     maybe: function () { tone(415.3, 0.24, 'sine', 0.08, 0, 392); },
     drum: function () { tone(82, 0.9, 'sine', 0.22, 0, 55); tone(164, 0.5, 'triangle', 0.05, 0.05); },
