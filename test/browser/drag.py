@@ -40,16 +40,16 @@ async def main():
         page.on('pageerror', lambda e: errs.append(str(e)))
         await page.goto(URL); await page.wait_for_timeout(500); await page.evaluate(HELPERS)
         menu = await page.evaluate("() => [...document.querySelectorAll('#mainMenu button')].map(b => b.textContent.trim())")
-        check('title offers exactly two ways to play, plus the rules', menu == ['Two players', 'One playeragainst the computer', 'How to play'], menu)
+        check('title offers exactly two ways to play, then the rules and the settings', menu == ['Two players', 'One playermedium', 'How to play', 'Settings'], menu)
         await page.locator('#mainMenu button').nth(0).click(); await page.wait_for_timeout(2300)
         g = await page.evaluate("() => ({ mode: __lacuna.game.mode, rot1: __lacuna.layout.seats[1].rot })")
         check('two players starts straight away, far side turned to face its player', g['mode'] == '2p' and abs(g['rot1'] - 3.14159) < 0.01, g)
-        # opening flower: slide to it, confirm
-        st = await page.evaluate("() => { __lacuna.game.state.start = 0; __lacuna.game.state.turn = 0; __lacuna.refresh(); return __lacuna.screenOf(7); }")
+        # opening flower: one of the seven held out before the pour; tap it, confirm, and the rest are poured
+        st = await page.evaluate("() => { __lacuna.game.state.start = 0; __lacuna.game.state.turn = 0; __lacuna.refresh(); return __lacuna.offerScreen(2); }")
         await page.evaluate("(q) => T.tap(q.x, q.y)", st); await page.wait_for_timeout(80)
         say = await page.evaluate("() => document.querySelector('#seat0 .say').textContent")
         check('opening flower: tapping one names its color and offers to take it', say.startswith('Take this ') and say.endswith(' flower?'), say)
-        await page.locator('#seat0 .acts button.go').click(); await page.wait_for_timeout(700)
+        await page.locator('#seat0 .acts button.go').click(); await page.wait_for_timeout(2400)
         say = await page.evaluate("() => document.querySelector('#seat0 .say').textContent")
         check('prompt asks for a drag', say == 'Gold, drag a pawn onto the pond.', say)
 

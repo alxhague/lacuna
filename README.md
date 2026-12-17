@@ -8,10 +8,11 @@ On an iPhone or iPad, open it in Safari and choose Share → Add to Home Screen.
 
 ## What it does
 
-- Scatters the 49 flowers on the pond at their real size relative to the mat, so lines are blocked the way they are on the table.
+- The starting player takes one flower before the pour, so only its color is a choice. The other 48 are then scattered on the pond at their real size relative to the mat, so lines are blocked the way they are on the table.
 - You place by dragging a pawn onto the pond. It catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line, let go, then press Place pawn.
 - At the end it counts pawn by pawn, and measures the close calls with a ruler under a magnifier.
-- Two players get controls facing each of them. One player gets a computer opponent at three levels.
+- Two players get controls facing each of them. One player gets a computer opponent at six levels.
+- Settings holds the computer's level, who places first against it, how fast the end count plays, and sound.
 - A game in progress is kept on the device, so closing the page doesn't lose it.
 
 ## Running it
@@ -24,9 +25,10 @@ The whole game is `index.html`. It has no dependencies and makes no network requ
 
 | File | What is in it |
 | --- | --- |
-| `src/logic.js` | The rules: the scatter, which lines are clear, where a pawn fits, the count, scoring, and the computer player. No drawing code; the tests use it directly. |
-| `src/app.js` | Everything on screen: layout for each screen shape, drawing, dragging, the end count, sound, menus, saving. |
-| `src/index.template.html` | Page shell, styles and the how-to-play sheet. |
+| `src/logic.js` | The rules: the scatter, which lines are clear, where a pawn fits, the count and scoring. No drawing code; the tests use it directly. It also holds a plain reference player, which the tests play games with. |
+| `src/ai.js` | The computer player and its six levels. It builds lookup tables from the rules once per scatter, so it can try every spot, test the replies and, at the top level, play out the last four pawns exactly. |
+| `src/app.js` | Everything on screen: layout for each screen shape, drawing, dragging, the end count, sound, menus, settings, saving. |
+| `src/index.template.html` | Page shell, styles, and the how-to-play and settings sheets. |
 | `src/shapes.js` | Turns the flower art into the outlines the rules use for blocking. |
 | `assets/` | Art prepared from the production files: flower tokens and wordmark as paths (`vectors.json`), the pond's ripples (`pond.json`), the mat border, and the two pawns rendered from the sculpt. |
 | `icons/`, `manifest.webmanifest` | Home-screen icon and install details for the hosted page. `icons/make_icons.py` redraws the icon. |
@@ -36,17 +38,38 @@ The whole game is `index.html`. It has no dependencies and makes no network requ
 ## Tests
 
     node test/rules.test.js
+    node test/ai.test.js
 
-checks the rules engine against the rulebook's placement and scoring examples, and plays 500 random games.
+The first checks the rules engine against the rulebook's placement and scoring examples and plays 500 random games. The second checks the computer player against the rules engine: the same legal spots, the same count, and endgames that agree with a plain exhaustive search. It takes about half a minute.
+
+## The computer's levels
+
+| Level | How it chooses a spot |
+| --- | --- |
+| 1 Beginner | Looks at two spots picked at random and takes the better. |
+| 2 Easy | The best of six. |
+| 3 Medium | The best of sixteen. |
+| 4 Hard | The best spot on the pond, by a one-move estimate of who ends up with each flower. |
+| 5 Expert | Its fourteen best spots, each tested against the other side's best reply. |
+| 6 Master | As Expert, and from four pawns before the end it searches for a spot that wins against every line of play. |
+
+The levels were spaced by playing them against each other with the seats swapped. Over 600 games a pairing, each level won between 66% and 80% of its games against the one below, and at least 89% against the one two below, except Master, which won 79% against Hard.
+
+    node test/ladder.js 600 --all
+
+prints that table, in about nine minutes. On the page the top level's search is given a second and a half. A phone a few times slower than a laptop will often run out with four pawns to go, and then plays that pawn as Expert would; working out the last three takes a small fraction of that.
 
 The browser tests drive the built page in headless Chromium through Playwright (`pip install playwright`, then `playwright install chromium`, or point `CHROME` at a browser you already have):
 
+    python3 test/browser/opening.py         # one flower taken before the pour, then the pour
     python3 test/browser/drag.py            # dragging, snapping, confirming
     python3 test/browser/spacing.py         # a pawn needs room: never over a flower, its own two included
     python3 test/browser/count.py           # the end-of-game count
     python3 test/browser/count_corners.py   # pausing, rotating, early endings, leaving and returning
+    python3 test/browser/settings.py        # the settings sheet, and that the game does what it says
     python3 test/browser/layout_audit.py    # nothing overlaps or leaves the screen, on 18 screen sizes
     python3 test/browser/play_through.py    # a whole game played by dragging
+    python3 test/browser/think_time.py      # how long the computer takes to choose, at every level
 
 ## Credits
 

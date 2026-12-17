@@ -26,7 +26,7 @@ def put(tag, text):
     assert '</script' not in text.lower(), 'script-closing sequence inside ' + tag
     html = html.replace(marker + ('null' if tag == 'ASSETS' else ''), text)
 put('ASSETS', json.dumps(assets, separators=(',', ':')))
-put('SHAPES', read('src/shapes.js')); put('LOGIC', read('src/logic.js')); put('APP', read('src/app.js'))
+put('SHAPES', read('src/shapes.js')); put('LOGIC', read('src/logic.js')); put('AI', read('src/ai.js')); put('APP', read('src/app.js'))
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 bare = '--bare' in sys.argv

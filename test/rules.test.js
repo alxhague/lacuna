@@ -41,6 +41,20 @@ test('the starting player takes one flower, then places first', () => {
   assert.strictEqual(L.score(g).counts[1][g.flowers[3].c], 1);
   assert.throws(() => L.takeBonus(g, 4));
 });
+test('that flower is taken before the pour: a color is chosen, and the scatter settles which flower leaves', () => {
+  const seen = [0, 0, 0, 0, 0, 0, 0], where = new Set();
+  for (let seed = 1; seed <= 400; seed++) {
+    const g = L.newGame(seed, seed % 2), c = seed % 7, i = L.bonusFlower(g, c);
+    assert.strictEqual(g.flowers[i].c, c, 'the color asked for');
+    assert.strictEqual(L.bonusFlower(L.newGame(seed, 0), c), i, 'the same flower every time for one scatter');
+    const rank = g.flowers.slice(0, i).filter(f => f.c === c).length; seen[rank]++; where.add(i);
+    L.takeBonus(g, i);
+    assert.strictEqual(g.flowers.filter(f => f.owner === -1).length, 48); assert.strictEqual(g.flowers.filter(f => f.owner === -1 && f.c === c).length, 6);
+    // the computer's pick: any color, nothing on the pond to go by
+    const h = L.newGame(seed, 0), k = L.chooseBonus(h, L.mulberry32(seed)); assert.strictEqual(k, L.bonusFlower(h, h.flowers[k].c));
+  }
+  assert.ok(Math.min(...seen) > 25, 'any of the seven can be the one: ' + seen.join(' ')); assert.ok(where.size > 40, 'from anywhere in the scatter');
+});
 
 console.log('lines (the rulebook\'s placement examples)');
 test('two matching flowers with nothing between: clear, and the pawn fits anywhere between them but not on them', () => {

@@ -76,9 +76,19 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 .center{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
 .center[hidden]{display:none}
 .center>*{pointer-events:auto}
+#title>*{flex:none}
 #title .pair{display:flex;align-items:flex-end;justify-content:center;gap:6%;width:100%;margin-bottom:6%}
 #title .pair img{display:block;height:auto;width:15%;-webkit-user-drag:none}
 #title svg.word{display:block;width:74%;height:auto}
+#title.fit1 .pair{margin-bottom:4%}
+#title.fit1 .pair img{width:11.5%}
+#title.fit1 .menu{margin-top:5%}
+#title.fit2 .def{display:none}
+#title.fit3 .pair{display:none}
+#title.fit4 .menu{margin-top:2%}
+#title.fit4 .menu li+li{margin-top:0}
+#title.fit4 .menu button{min-height:44px}
+#title.fit4 .menu small{display:none}
 #title .def{margin:5% 0 0;color:var(--cream-dim);font-size:.94em;line-height:1.35;text-wrap:balance}
 #title .def b{font-weight:600;color:var(--cream)}
 .menu{list-style:none;margin:7% 0 0;padding:0;display:flex;flex-direction:column;align-items:stretch;min-width:62%}
@@ -88,6 +98,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 .menu button svg{flex:none;width:1.25em;height:1.25em}
 .menu button small{font-size:.74em;color:var(--cream-dim);margin-left:auto;padding-left:.8em}
 .menu .back{color:var(--cream-dim);font-size:.94em;justify-content:center;padding-left:14px}
+.menu .more{display:flex;gap:2px;margin-top:4px}
+.menu .more button{flex:1 1 auto;width:auto;min-height:44px;justify-content:center;padding:4px 10px;font-size:.98em;color:rgba(255,241,231,.74)}
 .menu .ask{color:var(--cream-dim);font-size:.94em;margin:0 0 6px;text-align:center}
 
 /* ---- how to play / pause ---- */
@@ -109,6 +121,20 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 #pause{background:rgba(9,4,5,.94)}
 #pause .menu{margin-top:1.2em;min-width:0;max-width:19em}
 #pause .col{display:flex;flex-direction:column;align-items:flex-start}
+
+/* ---- settings: the computer's level is a row of the pond's flowers, lit up to the one chosen ---- */
+.levels{display:flex;gap:1.5%;max-width:23em;margin:.8em 0 .6em -1.2%}
+.levels button{flex:1;min-width:0;aspect-ratio:1;border-radius:50%;padding:1.6%;opacity:.24;transition:opacity .18s}
+.levels button svg{display:block;width:100%;height:100%;transform:scale(.72)}
+.levels button.lit{opacity:1}
+.levels button.on{box-shadow:inset 0 0 0 1.5px var(--cream)}
+.levels button:active{background:var(--cream-faint)}
+.sheet p.lvl{margin:0 0 .45em;min-height:2.7em}
+.sheet p.lvl b{font-weight:600}
+.seg{display:inline-flex;max-width:100%;border-radius:999px;box-shadow:inset 0 0 0 1px var(--cream-faint);margin:.55em 0 .6em}
+.seg button{min-height:44px;padding:0 1.05em;border-radius:999px;white-space:nowrap;color:var(--cream-dim);font-size:clamp(14px,4.4vw,1em)}
+.seg button:active{background:var(--cream-faint)}
+.seg button[aria-pressed="true"]{background:var(--cream);color:#1b1206;font-weight:600}
 </style>
 </head>
 <body>
@@ -131,11 +157,11 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   <button class="close x" data-close aria-label="Close"></button>
   <div class="col">
     <h1>How to play</h1>
-    <p>Lacuna is a game for two. Forty-nine flowers lie scattered on a pond at night, seven in each of seven colors. Collect the most flowers in the most colors.</p>
+    <p>Lacuna is a game for two, played with forty-nine flowers on a pond at night: seven in each of seven colors. Collect the most flowers in the most colors.</p>
     <div class="seven" id="seven"></div>
 
     <h2>To begin</h2>
-    <p>The starting player is chosen at random and takes any one flower. Then you take turns placing pawns, starting player first. Each side has six.</p>
+    <p>The starting player takes one flower of any color. The other forty-eight are then poured onto the pond, and you take turns placing pawns, starting player first. Each side has six.</p>
 
     <h2>On your turn</h2>
     <p>Find two flowers of the same color with a clear straight line between their centers. Nothing may touch that line: no other flower, no pawn. Put one of your pawns on that line, anywhere it fits between the two flowers, and take both.</p>
@@ -153,6 +179,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <h2>On this screen</h2>
     <p>Drag a pawn onto the pond. As it moves it catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line to where you want it, let go, then press <i>Place pawn</i>. Nothing is taken until you do.</p>
     <p>Where several lines pass through the same spot, tap the pawn to step through them. To aim at one pair, start on either flower and pull the pawn toward its match. The mark under a column of your flowers appears when that color is yours.</p>
+    <p>Settings, on the title and in the menu, chooses how well the computer plays and who places first against it.</p>
     <p class="note"><a id="videoLink" href="https://www.youtube.com/watch?v=t1hCGml0xXQ" target="_blank" rel="noopener">Watch the rules explainer</a></p>
     <p class="note">Game design Mark Gerrits. Art Nick Liefhebber. Pawn sculpts Lloyd3DProjects. Published by CMYK.</p>
   </div>
@@ -163,6 +190,29 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   <div class="col">
     <h1>Paused</h1>
     <ul class="menu" id="pauseMenu"></ul>
+  </div>
+</div>
+
+<div class="sheet" id="settings" hidden>
+  <button class="close x" data-close aria-label="Close"></button>
+  <div class="col">
+    <h1>Settings</h1>
+
+    <h2 id="hLevel">The computer</h2>
+    <div class="levels" id="levels" role="group" aria-labelledby="hLevel"></div>
+    <p class="lvl" aria-live="polite"><b id="levelName"></b> <span id="levelSay"></span></p>
+    <p class="note">Six levels. Each wins about seven games in ten against the one before it.</p>
+
+    <h2 id="hFirst">Who places first</h2>
+    <div class="seg" id="segFirst" role="group" aria-labelledby="hFirst"></div>
+    <p class="note">Against the computer. Whoever places first also takes the opening flower.</p>
+
+    <h2 id="hPace">The count</h2>
+    <div class="seg" id="segPace" role="group" aria-labelledby="hPace"></div>
+    <p class="note">How fast the flowers are counted at the end. You can still speed it up as it plays.</p>
+
+    <h2 id="hSound">Sound</h2>
+    <div class="seg" id="segSound" role="group" aria-labelledby="hSound"></div>
   </div>
 </div>
 
@@ -423,6 +473,14 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   }
 
   // ---- moves -------------------------------------------------------------------------------
+  // The starting player takes a flower before the rest are poured, so only its color is a choice. Which of the
+  // seven flowers of that color leaves the scatter is settled here, by the game's own seed: it never reaches the pond.
+  function bonusFlower(state, color) {
+    var F = state.flowers, idx = [], k;
+    for (k = 0; k < F.length; k++) if (F[k].c === color && F[k].owner === -1) idx.push(k);
+    if (!idx.length) return -1;
+    return idx[Math.floor(mulberry32(((state.seed >>> 0) ^ 0x9E3779B9) >>> 0)() * idx.length)];
+  }
   function takeBonus(state, i) {
     if (state.phase !== 'bonus') throw new Error('not the opening flower step');
     var f = state.flowers[i];
@@ -502,7 +560,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
              winner: won[0] >= needC ? 0 : won[1] >= needC ? 1 : -1 };
   }
 
-  // ---- computer opponent --------------------------------------------------------------------
+  // ---- a plain computer player ---------------------------------------------------------------
+  // The page's computer is in ai.js. This one is the same thinking written the obvious way, state by state: the tests
+  // use it to play games out, and ai.js is checked against it.
   function candidates(state, dense) {
     var pairs = legalPairs(state), out = [];
     for (var k = 0; k < pairs.length; k++) {
@@ -591,34 +651,531 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   }
   function strip(m) { return { i: m.i, j: m.j, t: m.t }; }
 
-  // Opening flower: take one from the color with the most clear lines still open to us.
-  function chooseBonus(state, rng) {
-    var F = state.flowers, pairs = legalPairs(state), perColor = [0, 0, 0, 0, 0, 0, 0], k;
-    for (k = 0; k < pairs.length; k++) perColor[F[pairs[k].i].c]++;
-    var bestC = 0;
-    for (k = 1; k < NCOL; k++) if (perColor[k] > perColor[bestC]) bestC = k;
-    // within that color, take the flower that sits in the fewest clear lines (so we keep our options)
-    var use = {}, idx = [];
-    for (k = 0; k < F.length; k++) if (F[k].owner === -1 && F[k].c === bestC) { idx.push(k); use[k] = 0; }
-    for (k = 0; k < pairs.length; k++) if (F[pairs[k].i].c === bestC) { use[pairs[k].i]++; use[pairs[k].j]++; }
-    idx.sort(function (a, b) { return use[a] - use[b] || (rng() - 0.5); });
-    return idx[0];
-  }
+  // Opening flower: nothing is on the pond yet to go by, so any color.
+  function chooseBonus(state, rng) { return bonusFlower(state, Math.floor(rng() * NCOL)); }
 
   return {
     FLOWER_R: FLOWER_R, PAWN_R: PAWN_R, SCATTER_R: SCATTER_R, NCOL: NCOL, PER: PER, NPAWN: NPAWN,
     setShapes: setShapes, mulberry32: mulberry32, distPointSeg: distPointSeg,
     scatter: scatter, newGame: newGame, lineCheck: lineCheck, pawnSpans: pawnSpans, snapToSpans: snapToSpans,
-    legalPairs: legalPairs, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll,
+    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll,
     score: score, candidates: candidates, evaluate: evaluate, chooseMove: chooseMove, chooseBonus: chooseBonus,
     applyMove: applyMove
+  };
+});
+</script>
+<script>/* Lacuna's computer player.
+
+   A Board is built once per scatter from the rules engine (which flowers' outlines cross which lines). After that,
+   listing the spots a pawn can take, placing one, taking it back and counting the flowers are table lookups, so it
+   is cheap to try every spot, to test the replies and, at the top level, to play out the last pawns exactly.
+
+   There are six levels. They were set apart by playing them against each other with the seats swapped
+   (test/ladder.js prints the table): each wins about seven games in ten against the one below it.
+   test/ai.test.js checks this file against the rules engine in logic.js. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./logic.js'));
+  else root.LacunaAI = factory(root.LacunaLogic);
+})(typeof self !== 'undefined' ? self : this, function (L) {
+  'use strict';
+
+  var NC = L.NCOL, NF = L.NCOL * L.PER, NPAIR = L.NCOL * L.PER * (L.PER - 1) / 2, MAXP = 2 * L.NPAWN;
+  var FR = L.FLOWER_R, PR = L.PAWN_R, EPS = 1e-9;
+  var R_FLOWER = PR + FR - 1e-6, R_PAWN = 2 * PR - 1e-6, BLOCK2 = (PR - EPS) * (PR - EPS);
+  var CAP = 4096;          // most spots ever listed for one position; a full pond has a few hundred
+
+  // a list of spots: the line, how far along it (0 to 1), where that is on the mat, and a score
+  function Buf(n) {
+    this.q = new Int16Array(n); this.t = new Float64Array(n); this.x = new Float64Array(n); this.y = new Float64Array(n);
+    this.s = new Float64Array(n); this.idx = new Int32Array(n); this.n = 0;
+  }
+
+  // ---- the board ------------------------------------------------------------------------------------------
+  // flowers: the whole scatter, as in a game state ({x, y, c, rot}; who holds them is ignored here: see load).
+  // order: who places the n-th pawn. Left out, the two sides alternate, side 0 first.
+  function Board(flowers, order) {
+    var F = flowers, st = { flowers: F.map(function (f) { return { x: f.x, y: f.y, c: f.c, rot: f.rot, owner: -1, how: '' }; }), pawns: [] };
+    var by = [], c, k, i, j, q = 0;
+    if (F.length !== NF) throw new Error('expected ' + NF + ' flowers');
+    this.order = new Int8Array(MAXP);
+    for (k = 0; k < MAXP; k++) this.order[k] = order ? order[k] : k & 1;
+    this.fx = new Float64Array(NF); this.fy = new Float64Array(NF); this.fc = new Int8Array(NF);
+    for (k = 0; k < NF; k++) { this.fx[k] = F[k].x; this.fy[k] = F[k].y; this.fc[k] = F[k].c; }
+    this.pi = new Int8Array(NPAIR); this.pj = new Int8Array(NPAIR);
+    this.pax = new Float64Array(NPAIR); this.pay = new Float64Array(NPAIR); this.pdx = new Float64Array(NPAIR); this.pdy = new Float64Array(NPAIR);
+    this.pl2 = new Float64Array(NPAIR); this.plen = new Float64Array(NPAIR);
+    this.blk = []; this.cutK = []; this.cutT0 = []; this.cutT1 = [];
+    for (c = 0; c < NC; c++) by.push([]);
+    for (k = 0; k < NF; k++) by[F[k].c].push(k);
+    for (c = 0; c < NC; c++) {
+      var Lc = by[c];
+      for (i = 0; i < Lc.length; i++) for (j = i + 1; j < Lc.length; j++) {
+        var a = Lc[i], b = Lc[j], r = L.lineCheck(st, a, b), bl = [], m;
+        var ax = F[a].x, ay = F[a].y, dx = F[b].x - ax, dy = F[b].y - ay, l2 = dx * dx + dy * dy;
+        this.pi[q] = a; this.pj[q] = b;
+        this.pax[q] = ax; this.pay[q] = ay; this.pdx[q] = dx; this.pdy[q] = dy; this.pl2[q] = l2; this.plen[q] = Math.hypot(dx, dy);
+        // flowers whose outline crosses this line: straight from the rules engine, which lists every one
+        if (!r.ok && r.reason === 'blocked') for (m = 0; m < r.blockers.length; m++) if (r.blockers[m].kind === 'flower') bl.push(r.blockers[m].index);
+        this.blk.push(bl);
+        // stretches of the line a pawn cannot stand on because of each flower, the line's own two included: a pawn
+        // has to fit between them (the same arithmetic as pawnSpans in logic.js)
+        var K = [], T0 = [], T1 = [];
+        for (k = 0; k < NF; k++) {
+          var ex = ax - F[k].x, ey = ay - F[k].y;
+          var B = 2 * (ex * dx + ey * dy), C = ex * ex + ey * ey - R_FLOWER * R_FLOWER, disc = B * B - 4 * l2 * C;
+          if (disc <= 0) continue;
+          var s = Math.sqrt(disc), t0 = (-B - s) / (2 * l2), t1 = (-B + s) / (2 * l2);
+          if (t1 <= 0 || t0 >= 1) continue;
+          K.push(k); T0.push(t0); T1.push(t1);
+        }
+        this.cutK.push(Int8Array.from(K)); this.cutT0.push(Float64Array.from(T0)); this.cutT1.push(Float64Array.from(T1));
+        q++;
+      }
+    }
+    if (q !== NPAIR) throw new Error('expected ' + NPAIR + ' same-color pairs, got ' + q);
+    this.own = new Int8Array(NF).fill(-1);
+    this.np = 0; this.px = new Float64Array(MAXP); this.py = new Float64Array(MAXP); this.pp = new Int8Array(MAXP); this.pq = new Int16Array(MAXP);
+    this.held = new Int8Array(2 * NC);
+    this.pawnBlock = new Int16Array(NPAIR);
+    this.nLegalPairs = 0;
+    // scratch
+    this._c0 = new Float64Array(96); this._c1 = new Float64Array(96); this.S0 = new Float64Array(96); this.S1 = new Float64Array(96);
+    this.live = new Int8Array(NF); this.nlive = 0; this.m0 = new Float64Array(NF); this.m1 = new Float64Array(NF);
+    this._E = new Float64Array(2 * NC); this._dp = new Float64Array(NC + 1);
+    this.exactLeaves = true;      // on the last pawn, judge by the real count (false: the plain estimate, as logic.js has it)
+  }
+  var BP = Board.prototype;
+
+  // Take up a game as it stands: who holds which flower, the pawns down, and whose turn each pawn is.
+  BP.load = function (state) {
+    var F = state.flowers, P = state.pawns, k;
+    if (P.length > MAXP) throw new Error('too many pawns');
+    this.own.fill(-1); this.held.fill(0); this.pawnBlock.fill(0); this.np = 0;
+    for (k = 0; k < NF; k++) if (F[k].owner >= 0) { this.own[k] = F[k].owner; this.held[F[k].owner * NC + F[k].c]++; }
+    for (k = 0; k < MAXP; k++) this.order[k] = (state.start + k) & 1;
+    for (k = 0; k < P.length; k++) { this.px[k] = P[k].x; this.py[k] = P[k].y; this.pp[k] = P[k].p; this.pq[k] = -1; this._markPawn(P[k].x, P[k].y, 1); }
+    this.np = P.length;
+    return this;
+  };
+  BP.mover = function () { return this.order[this.np]; };
+  BP.left = function () { return MAXP - this.np; };
+  BP.giveFlower = function (k, p) { if (this.own[k] !== -1) throw new Error('flower already taken'); this.own[k] = p; this.held[p * NC + this.fc[k]]++; };
+
+  // ---- lines ----
+  BP.clear = function (q) {
+    var own = this.own, b, m;
+    if (own[this.pi[q]] !== -1 || own[this.pj[q]] !== -1 || this.pawnBlock[q] !== 0) return false;
+    b = this.blk[q];
+    for (m = 0; m < b.length; m++) if (own[b[m]] === -1) return false;
+    return true;
+  };
+  // where on line q a pawn fits: fills S0/S1 and returns how many stretches
+  BP.spans = function (q) {
+    var c0 = this._c0, c1 = this._c1, own = this.own, K = this.cutK[q], T0 = this.cutT0[q], T1 = this.cutT1[q];
+    var n = 0, m, p, i, j, k;
+    for (m = 0; m < K.length; m++) if (own[K[m]] === -1) { c0[n] = T0[m]; c1[n] = T1[m]; n++; }
+    var ax = this.pax[q], ay = this.pay[q], dx = this.pdx[q], dy = this.pdy[q], l2 = this.pl2[q];
+    for (p = 0; p < this.np; p++) {
+      var ex = ax - this.px[p], ey = ay - this.py[p];
+      var B = 2 * (ex * dx + ey * dy), C = ex * ex + ey * ey - R_PAWN * R_PAWN, disc = B * B - 4 * l2 * C;
+      if (disc <= 0) continue;
+      var s = Math.sqrt(disc), t0 = (-B - s) / (2 * l2), t1 = (-B + s) / (2 * l2);
+      if (t1 <= 0 || t0 >= 1) continue;
+      c0[n] = t0; c1[n] = t1; n++;
+    }
+    for (i = 1; i < n; i++) {                                     // insertion sort by start
+      var a0 = c0[i], a1 = c1[i]; j = i - 1;
+      while (j >= 0 && c0[j] > a0) { c0[j + 1] = c0[j]; c1[j + 1] = c1[j]; j--; }
+      c0[j + 1] = a0; c1[j + 1] = a1;
+    }
+    var S0 = this.S0, S1 = this.S1, at = 0, ns = 0;
+    for (k = 0; k < n; k++) {
+      if (c0[k] > at) { S0[ns] = at; S1[ns] = Math.min(1, c0[k]); ns++; }
+      if (c1[k] > at) at = c1[k];
+      if (at >= 1) break;
+    }
+    if (at < 1) { S0[ns] = at; S1[ns] = 1; ns++; }
+    return ns;
+  };
+  // every clear line with room for a pawn, as the rules engine lists them
+  BP.legalPairs = function () {
+    var out = [], q, ns, s, sp;
+    for (q = 0; q < NPAIR; q++) {
+      if (!this.clear(q)) continue;
+      ns = this.spans(q); if (!ns) continue;
+      sp = []; for (s = 0; s < ns; s++) sp.push([this.S0[s], this.S1[s]]);
+      out.push({ q: q, i: this.pi[q], j: this.pj[q], spans: sp, len: this.plen[q] });
+    }
+    return out;
+  };
+  // the spots to consider: up to maxPts + 1 of them evenly along each stretch, no closer together than stepMm
+  BP.genMoves = function (maxPts, stepMm, buf) {
+    var n = 0, q, ns, s, j, cap = buf.q.length - maxPts - 1;
+    this.nLegalPairs = 0;
+    for (q = 0; q < NPAIR; q++) {
+      if (!this.clear(q)) continue;
+      ns = this.spans(q); if (!ns) continue;
+      this.nLegalPairs++;
+      var len = this.plen[q], ax = this.pax[q], ay = this.pay[q], dx = this.pdx[q], dy = this.pdy[q];
+      for (s = 0; s < ns && n < cap; s++) {
+        var t0 = this.S0[s], t1 = this.S1[s], mm = (t1 - t0) * len;
+        var cnt = Math.max(1, Math.min(maxPts, Math.ceil(mm / stepMm)));
+        for (j = 0; j <= cnt; j++) {
+          var t = t0 + (t1 - t0) * j / cnt;
+          if (t > t1) t = t1; else if (t < t0) t = t0;            // rounding must not carry a spot off its stretch
+          buf.q[n] = q; buf.t[n] = t; buf.x[n] = ax + dx * t; buf.y[n] = ay + dy * t; n++;
+        }
+      }
+    }
+    buf.n = n; return n;
+  };
+
+  // ---- placing a pawn and taking it back ----
+  BP._markPawn = function (x, y, delta) {
+    var own = this.own, pb = this.pawnBlock, pi = this.pi, pj = this.pj, q;
+    for (q = 0; q < NPAIR; q++) {
+      if (own[pi[q]] !== -1 || own[pj[q]] !== -1) continue;
+      var ax = this.pax[q], ay = this.pay[q], dx = this.pdx[q], dy = this.pdy[q], l2 = this.pl2[q];
+      var t = l2 > 0 ? ((x - ax) * dx + (y - ay) * dy) / l2 : 0;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      var ux = x - (ax + t * dx), uy = y - (ay + t * dy);
+      if (ux * ux + uy * uy < BLOCK2) pb[q] += delta;
+    }
+  };
+  BP.make = function (q, t) {
+    var p = this.order[this.np], a = this.pi[q], b = this.pj[q];
+    var x = this.pax[q] + this.pdx[q] * t, y = this.pay[q] + this.pdy[q] * t;
+    this.px[this.np] = x; this.py[this.np] = y; this.pp[this.np] = p; this.pq[this.np] = q; this.np++;
+    this.own[a] = p; this.own[b] = p; this.held[p * NC + this.fc[a]] += 2;
+    this._markPawn(x, y, 1);
+  };
+  BP.unmake = function () {
+    var n = this.np - 1, q = this.pq[n], p = this.pp[n], a = this.pi[q], b = this.pj[q];
+    this._markPawn(this.px[n], this.py[n], -1);
+    this.own[a] = -1; this.own[b] = -1; this.held[p * NC + this.fc[a]] -= 2; this.np = n;
+  };
+
+  // ---- judging a position ----
+  // for every flower still on the pond: how far each side's closest pawn is
+  BP.prep = function () {
+    var n = 0, own = this.own, m0 = this.m0, m1 = this.m1, k, p;
+    for (k = 0; k < NF; k++) {
+      if (own[k] !== -1) continue;
+      this.live[n++] = k;
+      var d0 = Infinity, d1 = Infinity, fx = this.fx[k], fy = this.fy[k];
+      for (p = 0; p < this.np; p++) {
+        var ux = this.px[p] - fx, uy = this.py[p] - fy, d = Math.sqrt(ux * ux + uy * uy);
+        if (this.pp[p] === 0) { if (d < d0) d0 = d; } else if (d < d1) d1 = d;
+      }
+      m0[k] = d0; m1[k] = d1;
+    }
+    this.nlive = n;
+  };
+  // The one-move estimate: the chance that `me` ends up winning once the side to move has placed on line q at (x, y).
+  // Each flower still out leans toward whoever stands closer, less firmly the more pawns are still to come; each
+  // color leans toward whoever expects more of it; the answer is the chance of four colors. Call prep() first.
+  // The same formula as evaluate() in logic.js.
+  BP.evalAfter = function (q, x, y, me) {
+    var mv = this.order[this.np], a = this.pi[q], b = this.pj[q], left = MAXP - this.np - 1, i, k, c;
+    if (left === 0 && this.exactLeaves) return this.exactAfter(q, x, y, me);
+    var E = this._E, held = this.held, fc = this.fc, m0 = this.m0, m1 = this.m1, live = this.live;
+    for (i = 0; i < 2 * NC; i++) E[i] = held[i];
+    var cq = fc[a]; E[mv * NC + cq] += 2;
+    var tau = left === 0 ? 0 : 5 + 4.5 * left;
+    for (i = 0; i < this.nlive; i++) {
+      k = live[i]; if (k === a || k === b) continue;
+      var ux = x - this.fx[k], uy = y - this.fy[k], dm = Math.sqrt(ux * ux + uy * uy);
+      var d0 = m0[k], d1 = m1[k], s0;
+      if (mv === 0) { if (dm < d0) d0 = dm; } else if (dm < d1) d1 = dm;
+      if (d0 === Infinity && d1 === Infinity) s0 = 0.5;
+      else if (tau === 0) s0 = d0 < d1 ? 1 : 0;
+      else if (d1 === Infinity) s0 = 0.5 + 0.5 * Math.exp(-d0 / (tau * 4));
+      else if (d0 === Infinity) s0 = 0.5 - 0.5 * Math.exp(-d1 / (tau * 4));
+      else s0 = 1 / (1 + Math.exp(-(d1 - d0) / tau));
+      E[fc[k]] += s0; E[NC + fc[k]] += 1 - s0;
+    }
+    var kappa = left === 0 ? 0 : 0.45 + 0.3 * left, dp = this._dp, op = 1 - me, sum = 0, win = 0;
+    dp[0] = 1; for (k = 1; k <= NC; k++) dp[k] = 0;
+    for (c = 0; c < NC; c++) {
+      var hm = held[me * NC + c] + (mv === me && c === cq ? 2 : 0), ho = held[op * NC + c] + (mv === op && c === cq ? 2 : 0), v;
+      if (hm >= 4) v = 1; else if (ho >= 4) v = 0;
+      else if (kappa === 0) v = E[me * NC + c] > E[op * NC + c] ? 1 : 0;
+      else v = 1 / (1 + Math.exp(-(E[me * NC + c] - E[op * NC + c]) / kappa));
+      sum += v;
+      for (k = c + 1; k >= 0; k--) dp[k] = dp[k] * (1 - v) + (k > 0 ? dp[k - 1] * v : 0);
+    }
+    for (k = 4; k <= NC; k++) win += dp[k];
+    return win + 0.02 * sum / NC;
+  };
+  // The real count for the position after the side to move places on line q at (x, y). Call prep() first.
+  // 1 or more if `me` wins the game, less than 1 if not; the fraction is a sliver per color won.
+  BP.exactAfter = function (q, x, y, me) {
+    var mv = this.order[this.np], a = this.pi[q], b = this.pj[q], E = this._E, held = this.held, fc = this.fc, i, k, c, o;
+    for (i = 0; i < 2 * NC; i++) E[i] = held[i];
+    E[mv * NC + fc[a]] += 2;
+    for (i = 0; i < this.nlive; i++) {
+      k = this.live[i]; if (k === a || k === b) continue;
+      var ux = x - this.fx[k], uy = y - this.fy[k], dm = Math.sqrt(ux * ux + uy * uy);
+      var d0 = this.m0[k], d1 = this.m1[k];
+      if (mv === 0) { if (dm < d0) d0 = dm; } else if (dm < d1) d1 = dm;
+      if (d0 - d1 > EPS) o = 1; else if (d1 - d0 > EPS) o = 0;
+      else o = this._tieOwner(k, x, y, mv);
+      if (o >= 0) E[o * NC + fc[k]]++;
+    }
+    var w = 0;
+    for (c = 0; c < NC; c++) if (E[me * NC + c] >= 4) w++;
+    return (w >= 4 ? 1 : 0) + 0.02 * w / NC;
+  };
+  // dead level between the two closest pawns: each side's next-closest decides, and so on down (x, y, mv: one more
+  // pawn, not yet placed; mv -1 for none)
+  BP._tieOwner = function (k, x, y, mv) {
+    var d = [[], []], fx = this.fx[k], fy = this.fy[k], p, i, n;
+    function up(u, v) { return u - v; }
+    for (p = 0; p < this.np; p++) d[this.pp[p]].push(Math.hypot(this.px[p] - fx, this.py[p] - fy));
+    if (mv >= 0) d[mv].push(Math.hypot(x - fx, y - fy));
+    d[0].sort(up); d[1].sort(up);
+    if (!d[0].length && !d[1].length) return -1;
+    if (!d[1].length) return 0;
+    if (!d[0].length) return 1;
+    n = Math.min(d[0].length, d[1].length);
+    for (i = 0; i < n; i++) if (Math.abs(d[0][i] - d[1][i]) > EPS) return d[0][i] < d[1][i] ? 0 : 1;
+    if (d[0].length !== d[1].length) return d[0].length > d[1].length ? 0 : 1;
+    return -1;
+  };
+  // The count for the position as it stands: flowers and colors for each side, and the winner (-1: nobody has four colors).
+  BP.count = function () {
+    var cnt = new Int8Array(2 * NC), colors = [0, 0], flowers = [0, 0], i, c, k, o;
+    this.prep();
+    for (i = 0; i < 2 * NC; i++) cnt[i] = this.held[i];
+    for (i = 0; i < this.nlive; i++) {
+      k = this.live[i]; var d0 = this.m0[k], d1 = this.m1[k];
+      if (d0 === Infinity && d1 === Infinity) o = -1;
+      else if (d0 - d1 > EPS) o = 1; else if (d1 - d0 > EPS) o = 0;
+      else o = this._tieOwner(k, 0, 0, -1);
+      if (o >= 0) cnt[o * NC + this.fc[k]]++;
+    }
+    for (c = 0; c < NC; c++) { flowers[0] += cnt[c]; flowers[1] += cnt[NC + c]; if (cnt[c] >= 4) colors[0]++; else if (cnt[NC + c] >= 4) colors[1]++; }
+    return { cnt: cnt, colors: colors, flowers: flowers, winner: colors[0] >= 4 ? 0 : colors[1] >= 4 ? 1 : -1 };
+  };
+
+  // ---- ways of choosing a spot ----------------------------------------------------------------------------
+  // Each returns [line, t] for the side to move, or null when no line is clear.
+  var SPARSE = [5, 24], DENSE = [8, 14];      // spots tried on a clear stretch: [at most this many steps, no finer than this many mm]
+  var B0 = new Buf(CAP), B1 = new Buf(CAP), ROOT = null, BS = [];
+
+  function scoreAll(b, buf, me) { b.prep(); for (var i = 0; i < buf.n; i++) buf.s[i] = b.evalAfter(buf.q[i], buf.x[i], buf.y[i], me); }
+  function orderDesc(buf) {                                          // best first; equal scores keep the order they were listed in
+    var idx = new Array(buf.n), i;
+    for (i = 0; i < buf.n; i++) idx[i] = i;
+    idx.sort(function (u, v) { return buf.s[v] - buf.s[u]; });
+    for (i = 0; i < buf.n; i++) buf.idx[i] = idx[i];
+  }
+  function pick(buf, i) { return [buf.q[i], buf.t[i]]; }
+
+  // Looks at k spots picked at random and takes the best of them by the one-move estimate. One spot is no thought
+  // at all; a few dozen is close to seeing them all.
+  function look(b, rng, k) {
+    var buf = B0, n = b.genMoves(SPARSE[0], SPARSE[1], buf), me = b.mover(), bi = -1, bv = -Infinity, j, i, v;
+    if (!n) return null;
+    b.prep();
+    for (j = 0; j < k; j++) { i = Math.floor(rng() * n); v = b.evalAfter(buf.q[i], buf.x[i], buf.y[i], me); if (v > bv) { bv = v; bi = i; } }
+    return pick(buf, bi);
+  }
+  // The best spot on the pond by the one-move estimate.
+  function best(b) {
+    var buf = B0, n = b.genMoves(SPARSE[0], SPARSE[1], buf), bi = 0, i;
+    if (!n) return null;
+    scoreAll(b, buf, b.mover());
+    for (i = 1; i < n; i++) if (buf.s[i] > buf.s[bi]) bi = i;
+    return pick(buf, bi);
+  }
+  // Its K best spots, each tested against the other side's best answer.
+  function answer(b, K) {
+    var me = b.mover(), b0 = B0, b1 = B1, n = b.genMoves(DENSE[0], DENSE[1], b0), k, r, v;
+    if (!n) return null;
+    scoreAll(b, b0, me); orderDesc(b0);
+    if (b.left() <= 1) return pick(b0, b0.idx[0]);
+    var bestI = -1, bestDeep = -Infinity, bestScore = -Infinity;
+    for (k = 0; k < Math.min(K, n); k++) {
+      var i = b0.idx[k], sc = b0.s[i], deep;
+      b.make(b0.q[i], b0.t[i]);
+      var m = b.genMoves(SPARSE[0], SPARSE[1], b1), mine = b.left() > 0 && b.mover() === me;
+      if (!m) deep = sc;
+      else {
+        b.prep();
+        if (mine) { deep = -Infinity; for (r = 0; r < m; r++) { v = b.evalAfter(b1.q[r], b1.x[r], b1.y[r], me); if (v > deep) deep = v; } }
+        else { deep = Infinity; for (r = 0; r < m; r++) { v = b.evalAfter(b1.q[r], b1.x[r], b1.y[r], me); if (v < deep) { deep = v; if (bestI >= 0 && deep <= bestDeep) break; } } }
+      }
+      b.unmake();
+      if (bestI < 0 || deep > bestDeep || (deep === bestDeep && sc > bestScore)) { bestI = i; bestDeep = deep; bestScore = sc; }
+    }
+    return pick(b0, bestI);
+  }
+
+  // ---- the last pawns, exactly ----------------------------------------------------------------------------
+  // Can `me` force a win from here? Every spot on the dense list, the real count at the end. 1 yes, 0 no, -1 ran out
+  // of time. The spot that settled the last position looked at is tried first: it very often settles the next one too.
+  var stats = { leaves: 0, nodes: 0, searches: 0, gaveUp: 0, forced: 0 };
+  var clock = typeof performance !== 'undefined' && performance.now ? function () { return performance.now(); } : Date.now;
+  var deadline = Infinity, workMax = Infinity;
+  var killQ = new Int16Array(8).fill(-1), killT = new Float64Array(8);
+  function scratch(depth) { while (BS.length <= depth) BS.push(new Buf(CAP)); return BS[depth]; }
+  function killerIndex(buf, n, depth) {
+    var kq = killQ[depth], kt = killT[depth], i;
+    if (kq < 0) return -1;
+    for (i = 0; i < n; i++) if (buf.q[i] === kq && Math.abs(buf.t[i] - kt) < 1e-7) return i;
+    return -1;
+  }
+  function solve(b, me, depth) {
+    var left = b.left(), buf = scratch(depth), i, k;
+    if (left === 0) return b.count().winner === me ? 1 : 0;
+    var mv = b.mover(), n = b.genMoves(DENSE[0], DENSE[1], buf);
+    if (!n) return b.count().winner === me ? 1 : 0;                  // no clear line left: the count happens now
+    stats.nodes++;
+    b.prep();
+    var ki = killerIndex(buf, n, depth);
+    if (left === 1) {
+      var want = mv === me;                                           // the mover wants a spot where `me` wins (or, on the other side, loses)
+      if (ki >= 0) { stats.leaves++; if ((b.exactAfter(buf.q[ki], buf.x[ki], buf.y[ki], me) >= 1) === want) return want ? 1 : 0; }
+      stats.leaves += n;
+      for (i = 0; i < n; i++) if ((b.exactAfter(buf.q[i], buf.x[i], buf.y[i], me) >= 1) === want) { killQ[depth] = buf.q[i]; killT[depth] = buf.t[i]; return want ? 1 : 0; }
+      return want ? 0 : 1;
+    }
+    if (stats.leaves + 40 * stats.nodes > workMax || (deadline !== Infinity && clock() > deadline)) return -1;
+    for (i = 0; i < n; i++) buf.s[i] = b.evalAfter(buf.q[i], buf.x[i], buf.y[i], mv);      // the mover's likeliest spots first
+    orderDesc(buf);
+    var goal = mv === me ? 1 : 0, unknown = false;
+    for (k = -1; k < n; k++) {
+      if (k < 0) { if (ki < 0) continue; i = ki; } else { i = buf.idx[k]; if (i === ki) continue; }
+      var q = buf.q[i], t = buf.t[i];
+      b.make(q, t);
+      var v = solve(b, me, depth + 1);
+      b.unmake();
+      if (v < 0) { unknown = true; continue; }
+      if (v === goal) { killQ[depth] = q; killT[depth] = t; return v; }
+    }
+    return unknown ? -1 : 1 - goal;
+  }
+  // Can the side `me` force a win from here? opts.work caps the effort (in spots counted); 1, 0, or -1 for gave up.
+  function canWin(b, me, opts) {
+    workMax = opts && opts.work ? stats.leaves + 40 * stats.nodes + opts.work : Infinity; deadline = Infinity;
+    return solve(b, me, 0);
+  }
+  // The very last pawn: a spot that wins the count if there is one, and either way the one that takes most colors.
+  function lastPawn(b) {
+    var buf = scratch(0), n = b.genMoves(DENSE[0], DENSE[1], buf), me = b.mover(), bi = 0, bv = -1, i, v;
+    if (!n) return null;
+    b.prep();
+    for (i = 0; i < n; i++) { v = b.exactAfter(buf.q[i], buf.x[i], buf.y[i], me); if (v > bv) { bv = v; bi = i; } }
+    return pick(buf, bi);
+  }
+  // With the other side's last pawn still to come: a spot that leaves them no winning answer. Failing that, the spot
+  // that leaves them the fewest, since a winning answer still has to be found.
+  function lastButOne(b, root) {
+    var me = b.mover(), buf = scratch(0), n = root.n, bestI = root.idx[0], fewest = Infinity, k, r;
+    for (k = 0; k < n; k++) {
+      var i = root.idx[k], wins = 0;
+      b.make(root.q[i], root.t[i]);
+      var m = b.genMoves(DENSE[0], DENSE[1], buf);
+      if (!m) wins = b.count().winner === me ? 0 : Infinity;
+      else {
+        b.prep(); stats.leaves += m;
+        for (r = 0; r < m && wins < fewest; r++) if (b.exactAfter(buf.q[r], buf.x[r], buf.y[r], me) < 1) wins++;
+      }
+      b.unmake();
+      if (wins < fewest) { fewest = wins; bestI = i; if (!wins) break; }
+    }
+    if (!fewest) stats.forced++;
+    return { move: pick(root, bestI), answers: fewest };
+  }
+
+  // ---- the six levels ---------------------------------------------------------------------------------------
+  // look: how many spots it weighs up (0: all of them). reply: how many of its best spots it tests against the other
+  // side's answer. exact: how many pawns from the end it starts working the game out exactly.
+  var LEVELS = [
+    { look: 2 },
+    { look: 6 },
+    { look: 16 },
+    { look: 0 },
+    { look: 0, reply: 14 },
+    { look: 0, reply: 14, exact: 4 }
+  ];
+  function below(b, spec, rng) { return spec.reply ? answer(b, spec.reply) : spec.look ? look(b, rng, spec.look) : best(b); }
+
+  // One decision. Call step(ms) until it returns true; .move is then [line, t], or null if no line is clear.
+  // Only the top level, near the end, ever needs more than one step. One Thought at a time: they share scratch space.
+  // opts.ms: the longest the exact search may run before settling for what the level below would do.
+  // opts.work: the same limit counted in spots, for runs that must come out the same every time.
+  function Thought(b, level, rng, opts) {
+    var spec = typeof level === 'number' ? LEVELS[Math.max(1, Math.min(LEVELS.length, Math.round(level))) - 1] : level;
+    this.b = b; this.spec = spec; this.rng = rng || Math.random; this.opts = opts || {};
+    this.move = null; this.done = false; this.stage = 0; this.me = b.mover();
+    this.forced = false;        // true when the move chosen wins against anything
+    this.answers = -1;          // with two pawns to go: how many winning answers the move leaves the other side
+    this.gaveUp = false;        // true when the exact search ran out of time
+  }
+  Thought.prototype.step = function (ms) {
+    if (this.done) return true;
+    var b = this.b, spec = this.spec, me = this.me, left = b.left(), root, n, i, q, t, v, end;
+    if (this.stage === 0) {
+      if (!spec.exact || left > spec.exact) { this.move = below(b, spec, this.rng); return (this.done = true); }
+      if (left === 1) { this.move = lastPawn(b); return (this.done = true); }
+      this.fallback = below(b, spec, this.rng);
+      if (!this.fallback) return (this.done = true);
+      root = ROOT || (ROOT = new Buf(CAP));
+      n = b.genMoves(DENSE[0], DENSE[1], root); scoreAll(b, root, me); orderDesc(root);
+      stats.searches++;
+      if (left === 2 && b.order[b.np + 1] !== me) {
+        v = lastButOne(b, root); this.move = v.move; this.answers = v.answers; this.forced = v.answers === 0;
+        return (this.done = true);
+      }
+      this.k = 0; this.stage = 1;
+      this.t0 = clock(); this.w0 = stats.leaves + 40 * stats.nodes;
+    }
+    root = ROOT; n = root.n; end = clock() + (ms == null ? Infinity : ms);
+    deadline = this.opts.ms != null ? this.t0 + this.opts.ms : Infinity;
+    workMax = this.opts.work != null ? this.w0 + this.opts.work : Infinity;
+    while (this.k < n) {
+      i = root.idx[this.k]; q = root.q[i]; t = root.t[i];
+      b.make(q, t); v = solve(b, me, 0); b.unmake();
+      if (v === 1) { this.move = [q, t]; this.forced = true; stats.forced++; return (this.done = true); }
+      if (v < 0) { this.gaveUp = true; stats.gaveUp++; break; }
+      this.k++;
+      if (this.k < n && clock() >= end) return false;
+    }
+    this.move = this.fallback;
+    return (this.done = true);
+  };
+  function think(b, level, rng, opts) { return new Thought(b, level, rng, opts); }
+  function choose(b, level, rng, opts) { var th = new Thought(b, level, rng, opts); while (!th.step(Infinity)) { /* keep going */ } return th.move; }
+
+  // ---- for the page: straight from a game state ---------------------------------------------------------------
+  // The scatter's geometry is worked out once and kept from turn to turn.
+  var kept = null;
+  function boardFor(state) {
+    var F = state.flowers, key = state.seed + '/' + F[0].x + '/' + F[0].y + '/' + F[NF - 1].x + '/' + F[NF - 1].y;
+    if (!kept || kept.key !== key) kept = { key: key, board: new Board(F) };
+    return kept.board.load(state);
+  }
+  function asMove(b, mv) { return mv ? { i: b.pi[mv[0]], j: b.pj[mv[0]], t: mv[1] } : null; }
+  // Thinks about the side to move's next pawn in `state` (phase 'place'). step(ms) as above; .move is {i, j, t} or null.
+  function thinkAbout(state, level, rng, opts) {
+    var b = boardFor(state), th = new Thought(b, level, rng, opts);
+    return { thought: th, move: null, step: function (ms) { if (!th.step(ms)) return false; this.move = asMove(b, th.move); return true; } };
+  }
+  function chooseMove(state, level, rng, opts) { var b = boardFor(state); return asMove(b, choose(b, level, rng, opts)); }
+
+  return {
+    Board: Board, Buf: Buf, LEVELS: LEVELS, NLEVELS: LEVELS.length, SPARSE: SPARSE, DENSE: DENSE,
+    look: look, best: best, answer: answer, lastPawn: lastPawn, canWin: canWin, stats: stats,
+    think: think, choose: choose, boardFor: boardFor, thinkAbout: thinkAbout, chooseMove: chooseMove
   };
 });
 </script>
 <script>/* Lacuna on a screen: drawing, touch, turn flow. Rules live in logic.js. */
 (function () {
   'use strict';
-  var L = LacunaLogic, SH = LacunaShapes, A = window.LACUNA_ASSETS;
+  var L = LacunaLogic, AI = LacunaAI, SH = LacunaShapes, A = window.LACUNA_ASSETS;
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), ctx = stage.getContext('2d'), probe = $('probe');
   var seatEl = [$('seat0'), $('seat1')], menuBtn = $('menuBtn'), titleEl = $('title');
@@ -650,11 +1207,21 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be unavailable */ } },
     del: function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
   };
-  var prefs = Object.assign({ sound: true, level: 1, lastStart: -1 }, store.get('lacuna.prefs.v1') || {});
+  // skill: the computer's level, 1 to 6. first: who places first against it ('turns', 'you' or 'computer').
+  // pace: how fast the count plays (0 slow, 1 steady, 2 quick). lastStart, aiStart: who started the last game, to take turns.
+  var OLD_LEVEL = [2, 4, 5];      // the three levels this page had before there were six: easy, medium, hard
+  var prefs = (function () {
+    var kept = store.get('lacuna.prefs.v1') || {}, p = Object.assign({ sound: true, skill: 3, first: 'turns', pace: 1, lastStart: -1, aiStart: -1 }, kept);
+    if (kept.skill == null && kept.level != null) p.skill = OLD_LEVEL[kept.level] || 3;
+    delete p.level;
+    p.skill = clampSkill(p.skill); if (['turns', 'you', 'computer'].indexOf(p.first) < 0) p.first = 'turns'; if (!(p.pace >= 0 && p.pace <= 2)) p.pace = 1;
+    return p;
+  })();
+  function clampSkill(v) { v = Math.round(+v); return v >= 1 && v <= AI.NLEVELS ? v : 3; }
   function savePrefs() { store.set('lacuna.prefs.v1', prefs); }
 
   // ------------------------------------------------------------------ game + view state
-  var G = null;                 // { state, mode: '2p' (across the table) | 'ai' (one player), level, token }
+  var G = null;                 // { state, mode: '2p' (across the table) | 'ai' (one player), skill, token }
   var V = { fl: [], pawnT0: [] };   // per-flower view records; drop time per placed pawn
   var ui = freshUI();
   var fx = { ripples: [], won: {}, final: false, pourUntil: 0 };
@@ -840,6 +1407,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     titleEl.style.left = (LO.bcx - tw / 2) + 'px'; titleEl.style.width = tw + 'px';
     titleEl.style.top = (LO.bcy - th / 2) + 'px'; titleEl.style.height = th + 'px';
     titleEl.style.fontSize = clamp(tw / 17, 15, 21) + 'px';
+    fitTitle();
     dirty = true; kick(0);
   }
 
@@ -915,35 +1483,63 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   }
 
   // ------------------------------------------------------------------ view records
-  function resetView(pour) {
+  function resetView() {
     var t = now(), F = G.state.flowers, slots = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]];
     V.fl = F.map(function (f) {
       var v = { loc: 'mat', sp: -1, sc: f.c, si: 0, fly: null, land: 0, pourT0: 0, pourDur: 0, px: 0, py: 0 };
       if (f.owner >= 0) { v.loc = 'tray'; v.sp = f.owner; v.si = slots[f.owner][f.c]++; }
-      if (pour && !reduceMotion) {
-        var d = Math.hypot(f.x, f.y) / L.SCATTER_R, a = Math.atan2(f.y, f.x) + (Math.random() - 0.5) * 1.2;
-        v.pourT0 = t + 120 + d * 420 + Math.random() * 160; v.pourDur = 520 + Math.random() * 260;
-        v.px = Math.cos(a) * 14 * Math.random(); v.py = Math.sin(a) * 14 * Math.random();
-      }
       return v;
     });
     V.pawnT0 = G.state.pawns.map(function () { return 0; });
-    fx = { ripples: [], won: {}, final: G.state.phase === 'over', pourUntil: pour && !reduceMotion ? t + 1500 : 0 };
+    // offer: the seven flowers held out before the pour, for the starting player to take one
+    fx = { ripples: [], won: {}, final: G.state.phase === 'over', pourUntil: 0, offer: G.state.phase === 'bonus' ? { t0: t, gone: 0, taken: -1 } : null };
     cnt = null;
     if (G.state.phase === 'over') cnt = { cells: G.state.pawns.map(function (pw, k) { return { poly: pawnCell(k), p: pw.p, t0: -1e9 }; }), active: null, pending: {}, duel: null, done: true, flash: null, log: [], say: '' };
     var sc0 = L.score(G.state);                                  // colors already won when a game is resumed should not chime again
     sc0.colorWinner.forEach(function (w, c) { if (w >= 0) fx.won[w + ':' + c] = 1; });
-    if (pour) kick(1700);
+    kick(900);
+  }
+  // The pour: every flower still on the mat tumbles out from the middle of the pond.
+  function pour(delay) {
+    var t = now() + (delay || 0), F = G.state.flowers, tok = G.token;
+    if (!reduceMotion) V.fl.forEach(function (v, i) {
+      if (v.loc !== 'mat') return;
+      var f = F[i], d = Math.hypot(f.x, f.y) / L.SCATTER_R, a = Math.atan2(f.y, f.x) + (Math.random() - 0.5) * 1.2;
+      v.pourT0 = t + 120 + d * 420 + Math.random() * 160; v.pourDur = 520 + Math.random() * 260;
+      v.px = Math.cos(a) * 14 * Math.random(); v.py = Math.sin(a) * 14 * Math.random();
+    });
+    fx.pourUntil = reduceMotion ? 0 : t + 1500;
+    setTimeout(function () { if (G && G.token === tok) sfx.pour(); }, reduceMotion ? 0 : delay || 0);
+    kick(1800 + (delay || 0));
+  }
+  // Before the pour the starting player takes one flower. Seven are held out in a ring at the middle of the pond, one
+  // of each color: where color c sits and how big it is drawn, in mat millimetres, never too small for a fingertip.
+  function offerSpot(c) {
+    var a = -Math.PI / 2 + c * 2 * Math.PI / L.NCOL, r = Math.max(88, 68 / LO.k);
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r, size: Math.max(40, 31 / LO.k) };
+  }
+  function drawOffer(t, pulse) {
+    var o = fx.offer, g = o.gone ? clamp((t - o.gone) / 280, 0, 1) : 0, c;
+    if (g >= 1) { fx.offer = null; return; }                         // taken: the other six have gone back in the tube
+    for (c = 0; c < L.NCOL; c++) {
+      if (o.gone && c === o.taken) continue;                         // that one is on its way to a tray
+      var q = offerSpot(c), u = reduceMotion ? 1 : clamp((t - o.t0 - 140 - c * 50) / 380, 0, 1), x = matX(q.x), y = matY(q.y);
+      if (u <= 0) continue;
+      var on = ui.bonus === c, size = q.size * LO.k * (0.55 + 0.45 * easeBack(u)) * (1 - 0.35 * easeOut(g)) * (on ? 1.1 : 1);
+      drawFlower(c, x, y, size, (1 - easeOut(u)) * -1.4, clamp(u * 3, 0, 1) * (1 - g) * (ui.bonus >= 0 && !on ? 0.5 : 1));
+      if (on && !o.gone) ring(x, y, size * 0.5 + 5 + pulse * 1.5, CREAM, 1.6, 0.95);
+    }
   }
   function traySlotCount(p, c) {
     var n = 0;
     for (var i = 0; i < V.fl.length; i++) if (V.fl[i].loc !== 'mat' && V.fl[i].sp === p && V.fl[i].sc === c) n++;
     return n;
   }
-  function sendToTray(i, p, delay, dur) {
+  // from: where the flower sets off from when that is not its place on the mat ({x, y, size} in mat millimetres)
+  function sendToTray(i, p, delay, dur, from) {
     var v = V.fl[i], f = G.state.flowers[i];
     v.si = traySlotCount(p, f.c); v.sp = p; v.loc = 'fly';
-    v.fly = { t0: now() + (delay || 0), dur: reduceMotion ? 1 : dur || 560, x: f.x, y: f.y, rot: f.rot };
+    v.fly = { t0: now() + (delay || 0), dur: reduceMotion ? 1 : dur || 560, x: from ? from.x : f.x, y: from ? from.y : f.y, rot: from ? 0 : f.rot, size: from ? from.size : 2 * L.FLOWER_R };
     kick((dur || 560) + 500 + (delay || 0));
   }
   function flowerPose(i, t) {
@@ -964,7 +1560,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     var x0 = matX(fl.x), y0 = matY(fl.y), dx = end.x - x0, dy = end.y - y0, d = Math.hypot(dx, dy) || 1, lift = Math.sin(Math.PI * w) * d * 0.1;
     if (w >= 1) { v.loc = 'tray'; v.fly = null; v.land = t; return end; }
     return { x: lerp(x0, end.x, k) + (-dy / d) * lift, y: lerp(y0, end.y, k) + (dx / d) * lift,
-             size: lerp(LO.flower, end.size, k) * (1 + 0.28 * Math.sin(Math.PI * w)), rot: lerp(fl.rot, end.rot, k), a: 1 };
+             size: lerp(fl.size * LO.k, end.size, k) * (1 + 0.28 * Math.sin(Math.PI * w)), rot: lerp(fl.rot, end.rot, k), a: 1 };
   }
 
   // ------------------------------------------------------------------ drawing
@@ -1039,6 +1635,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
       var v = V.fl[i];
       if (v.loc === 'tray') continue;
       if (v.loc === 'fly') { flying.push(i); continue; }
+      if (st.phase === 'bonus') continue;                          // not poured yet
       pose = flowerPose(i, t); if (pose.a <= 0) continue;
       var mul = 1, al = 1;
       if (showSel && (i === sel.line.i || i === sel.line.j)) {     // stands proud, but never into a pawn waiting right beside it
@@ -1063,7 +1660,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 
     // marks
     var rr = LO.flower * 0.5;
-    if (ui.bonus >= 0) { f = F[ui.bonus]; ring(matX(f.x), matY(f.y), rr + 4 + pulse * 1.5, CREAM, 1.6, 0.95); }
+    if (fx.offer && !fx.offer.gone && st.phase !== 'bonus') fx.offer = null;
+    if (fx.offer) drawOffer(t, pulse);
     if (ui.flash && t < ui.flash.until) drawBlockers(ui.flash.i, ui.flash.j, ui.flash.check, 1);
     if (showSel) {
       ui.alts.forEach(function (al) {
@@ -1092,7 +1690,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     }
     flying.forEach(function (j) {
       var fv = V.fl[j], g0 = F[j];
-      if (fv.fly && t < fv.fly.t0) { drawFlower(g0.c, matX(g0.x), matY(g0.y), LO.flower, g0.rot, 1); return; }   // still waiting its turn to lift off
+      if (fv.fly && t < fv.fly.t0) { drawFlower(g0.c, matX(fv.fly.x), matY(fv.fly.y), fv.fly.size * LO.k, fv.fly.rot, 1); return; }   // still waiting its turn to lift off
       pose = flowerPose(j, t); drawFlower(g0.c, pose.x, pose.y, pose.size, pose.rot, 1);
     });
   }
@@ -1110,8 +1708,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   function setRate(r) { var t = now(); CK.v0 = vnow(t); CK.stamp = t; CK.rate = r; armWait(); }
   function syncClock() {
     if (!cnt || cnt.done) return;
-    setRate(document.hidden || !$('how').hidden || !$('pause').hidden ? 0 : hurry ? 5 : 1);
+    setRate(document.hidden || sheetOpen() ? 0 : hurry ? 5 : PACE[prefs.pace]);
   }
+  var PACE = [0.7, 1, 1.8];                                         // slow, steady, quick
 
   var TINT = ['242,185,59', '205,211,219'];
   function cellPath(poly) {
@@ -1413,8 +2012,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
       var mine = st.turn === p, name = NAMES[st.turn] || '', human = isHuman(p), text = '', btns = [], opt = { on: mine };
       if (st.phase === 'bonus') {
         if (mine && human) {
-          if (ui.bonus >= 0) { text = 'Take this ' + COLOR_WORD[st.flowers[ui.bonus].c] + ' flower?'; btns.push({ cls: 'go', label: 'Take this flower', fn: confirmBonus }); }
-          else text = NAMES[p] + ' goes first. Take any one flower.';
+          if (ui.bonus >= 0) { text = 'Take this ' + COLOR_WORD[ui.bonus] + ' flower?'; btns.push({ cls: 'go', label: 'Take this flower', fn: confirmBonus }); }
+          else text = NAMES[p] + ' goes first. Take one flower before the rest are poured.';
         }
         else if (mine) text = NAMES[p] + ' goes first and takes a flower.';
         else text = name + ' goes first.';
@@ -1611,9 +2210,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     }
     return best;
   }
-  function pickBonus(p) {
-    var i = pickFlower(p.x, p.y, LO.hitR * 1.4);
-    if (i >= 0 && i !== ui.bonus) { sfx.tap(); ui.bonus = i; refreshSeats(); }
+  function pickBonus(p) {                                            // the offered flower under the finger: ui.bonus is its color
+    var best = -1, bd = Infinity, c, q, d;
+    for (c = 0; c < L.NCOL; c++) { q = offerSpot(c); d = Math.hypot(matX(q.x) - p.x, matY(q.y) - p.y); if (d < bd) { bd = d; best = c; } }
+    if (bd <= Math.max(offerSpot(0).size * LO.k * 0.5 + 12, 28) && best !== ui.bonus) { sfx.tap(); ui.bonus = best; refreshSeats(); }
     kick(0);
   }
   var activePointer = null;
@@ -1682,7 +2282,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   document.addEventListener('dblclick', function (ev) { ev.preventDefault(); });
   document.addEventListener('contextmenu', function (ev) { if (ev.target === stage) ev.preventDefault(); });
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') { if (!$('how').hidden || !$('pause').hidden) closeSheets(); else if (screen === 'game' && G && ui.sel && !ui.held && !ui.lock) putBack(); }
+    if (ev.key === 'Escape') { if (sheetOpen()) closeSheets(); else if (screen === 'game' && G && ui.sel && !ui.held && !ui.lock) putBack(); }
     if (ev.key === 'Enter' && screen === 'game' && G && canTouch()) { if (ui.sel && !ui.held) confirmPlace(); else if (ui.bonus >= 0) confirmBonus(); }
   });
 
@@ -1691,34 +2291,38 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   // just before, so that coming back plays the count again. A finished game is not kept.
   function savedForm() {
     if (!G) return null;
-    if (G.state.phase === 'over') return G.before && !fx.final ? { state: G.before, mode: G.mode, level: G.level } : null;
-    return { state: G.state, mode: G.mode, level: G.level };
+    if (G.state.phase === 'over') return G.before && !fx.final ? { state: G.before, mode: G.mode, skill: G.skill } : null;
+    return { state: G.state, mode: G.mode, skill: G.skill };
   }
   function persist() { if (!G) return; var keep = savedForm(); if (keep) store.set('lacuna.save.v1', keep); else store.del('lacuna.save.v1'); }
   function snapshot() { return G && screen === 'game' ? savedForm() : null; }
 
+  // Who places first in a new game. Against the computer that is a setting; take turns starts with a coin toss.
+  function whoStarts(mode, again) {
+    var coin = Math.random() < 0.5 ? 0 : 1;
+    if (mode !== 'ai') return again && prefs.lastStart >= 0 ? 1 - prefs.lastStart : coin;
+    return prefs.first === 'you' ? 0 : prefs.first === 'computer' ? 1 : prefs.aiStart >= 0 ? 1 - prefs.aiStart : coin;
+  }
   function startGame(mode, opts, saved) {
-    var start;
-    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', level: saved.level == null ? prefs.level : saved.level, token: (G ? G.token : 0) + 1 };
+    var start, tok = (G ? G.token : 0) + 1;
+    // a game saved before there were six levels carries one of the old three
+    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok };
     else {
-      start = opts.start != null ? opts.start : Math.random() < 0.5 ? 0 : 1;
-      G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, level: opts.level == null ? prefs.level : opts.level, token: (G ? G.token : 0) + 1 };
-      prefs.lastStart = start; savePrefs();
+      start = opts.start != null ? opts.start : whoStarts(mode, !!opts.again);
+      G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, skill: opts.skill == null ? prefs.skill : clampSkill(opts.skill), token: tok };
+      prefs.lastStart = start; if (mode === 'ai') prefs.aiStart = start;
+      savePrefs();
     }
     ui = freshUI(); hurry = false; screen = 'game';
     titleEl.hidden = true; closeSheets();
     seatEl[0].hidden = seatEl[1].hidden = false; menuBtn.hidden = false;
-    applyLayout(); resetView(!saved);
-    if (!saved) sfx.pour();
+    applyLayout(); resetView();
     persist(); refreshSeats();
     var st = G.state;
     if (st.phase === 'resolve') runCount();
     else if (st.phase !== 'over' && !isHuman(st.turn)) computerTurn();
   }
-  function playAgain() {
-    var next = prefs.lastStart === 0 ? 1 : 0;            // take turns going first
-    startGame(G.mode, { level: G.level, start: next });
-  }
+  function playAgain() { startGame(G.mode, { again: true }); }
   function toTitle() {
     if (G) G.token++;
     screen = 'title'; ui = freshUI();
@@ -1728,9 +2332,12 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 
   function confirmBonus() {
     if (!G || G.state.phase !== 'bonus' || ui.bonus < 0) return;
-    var i = ui.bonus, p = G.state.start;
-    L.takeBonus(G.state, i); ui.bonus = -1;
-    sfx.take(0); sendToTray(i, p, 0);
+    var st = G.state, p = st.start, c = ui.bonus, i = L.bonusFlower(st, c);
+    L.takeBonus(st, i); ui.bonus = -1;
+    // the chosen flower goes to its tray, the other six go back, and the rest are poured
+    sfx.take(0); sendToTray(i, p, 0, 620, offerSpot(c));
+    if (fx.offer) { fx.offer.gone = now(); fx.offer.taken = c; }
+    pour(reduceMotion ? 0 : 420);
     afterMove();
   }
   function confirmPlace() {
@@ -1757,24 +2364,45 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   function computerTurn() {
     var tok = G.token, st = G.state, p = st.turn, rng = Math.random;
     ui.lock = true; ui.think = p; refreshSeats();
-    sleep(650).then(function () {
+    // Not before the flowers have settled, or before the seven on offer have all appeared. And where the top level is
+    // about to work the end of the game out, which can hold the screen still for a moment at a time, not before the
+    // last move's flowers have reached their tray.
+    var deep = st.phase === 'place' && (AI.LEVELS[G.skill - 1].exact || 0) >= 2 * L.NPAWN - st.pawns.length;
+    sleep(Math.max(st.phase === 'bonus' ? 1100 : deep ? 1050 : 650, fx.pourUntil - now() + 150)).then(function () {
       if (!G || G.token !== tok) return;
       if (st.phase === 'bonus') {
-        var bi = L.chooseBonus(st, rng); ui.bonus = bi; sfx.tap(); kick(700);
-        return sleep(700).then(function () { if (G.token !== tok) return; ui.think = -1; ui.lock = false; confirmBonus(); });
+        ui.bonus = st.flowers[L.chooseBonus(st, rng)].c; sfx.tap(); kick(800);
+        return sleep(800).then(function () { if (!G || G.token !== tok) return; ui.think = -1; ui.lock = false; confirmBonus(); });
       }
-      var m = L.chooseMove(st, G.level, rng);
-      if (!m) { ui.think = -1; ui.lock = false; refreshSeats(); return; }
-      var r = L.lineCheck(st, m.i, m.j), a = st.flowers[m.i], b = st.flowers[m.j], home = rackScreen(p), dur = reduceMotion ? 1 : 720;
-      // carry the pawn from the rack to its spot; the pair lights up as it arrives
-      ui.think = -1; ui.alts = [];
-      ui.sel = { line: { i: m.i, j: m.j, ax: a.x, ay: a.y, bx: b.x, by: b.y, spans: r.spans, len: r.len }, t: m.t };
-      ui.auto = { t0: now(), dur: dur, x: home.x, y: home.y, s: home.s };
-      refreshSeats(); kick(dur + 900);
-      return sleep(dur * 0.85).then(function () { if (G && G.token === tok) sfx.line(); return sleep(dur * 0.15 + 620); }).then(function () {
+      return ponder(st, tok).then(function (m) {
         if (!G || G.token !== tok) return;
-        ui.lock = false; ui.auto = null; commitMove(m.i, m.j, m.t);
+        if (!m) { ui.think = -1; ui.lock = false; refreshSeats(); return; }
+        var r = L.lineCheck(st, m.i, m.j), a = st.flowers[m.i], b = st.flowers[m.j], home = rackScreen(p), dur = reduceMotion ? 1 : 720;
+        // carry the pawn from the rack to its spot; the pair lights up as it arrives
+        ui.think = -1; ui.alts = [];
+        ui.sel = { line: { i: m.i, j: m.j, ax: a.x, ay: a.y, bx: b.x, by: b.y, spans: r.spans, len: r.len }, t: m.t };
+        ui.auto = { t0: now(), dur: dur, x: home.x, y: home.y, s: home.s };
+        refreshSeats(); kick(dur + 900);
+        return sleep(dur * 0.85).then(function () { if (G && G.token === tok) sfx.line(); return sleep(dur * 0.15 + 620); }).then(function () {
+          if (!G || G.token !== tok) return;
+          ui.lock = false; ui.auto = null; commitMove(m.i, m.j, m.t);
+        });
       });
+    });
+  }
+  // The computer's choice of spot. Every level answers at once except the top one near the end of the game, which
+  // works the last pawns out exactly: that runs in short bursts so the screen stays alive, for THINK_MS at most.
+  var THINK_MS = 1500;
+  function ponder(st, tok) {
+    var th = AI.thinkAbout(st, G.skill, Math.random, { ms: THINK_MS });
+    return new Promise(function (resolve) {
+      (function burst() {
+        if (!G || G.token !== tok) { resolve(null); return; }
+        try { if (th.step(14)) resolve(th.move); else setTimeout(burst, 0); }
+        catch (e) {                                                   // never leave the game waiting on a pawn: play a plain move, and let the error be seen
+          resolve(L.chooseMove(st, 1, Math.random)); setTimeout(function () { throw e; }, 0);
+        }
+      })();
     });
   }
 
@@ -2001,32 +2629,97 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     li.appendChild(b); return li;
   }
   function backItem(fn) { var li = el('li'), b = el('button', 'back', 'Back'); b.addEventListener('click', fn); li.appendChild(b); return li; }
-  var LEVELS = ['easy', 'medium', 'hard'];
   function buildMainMenu() {
     var m = $('mainMenu'), saved = store.get('lacuna.save.v1'); m.textContent = '';
     if (saved && saved.state && saved.state.v === 1 && saved.state.phase !== 'over')
       m.appendChild(menuItem(4, 'Continue', saved.mode === 'ai' ? 'one player' : 'two players', function () { startGame(null, null, saved); }));
     m.appendChild(menuItem(0, 'Two players', null, function () { startGame('2p', {}); }));
-    m.appendChild(menuItem(1, 'One player', 'against the computer', function () { startGame('ai', {}); }));
-    m.appendChild(menuItem(5, 'How to play', null, function () { openSheet('how'); }));
+    m.appendChild(menuItem(1, 'One player', SKILLS[prefs.skill - 1][0].toLowerCase(), function () { startGame('ai', {}); }));
+    // the two that are not games sit side by side underneath, to leave the pool to the rest
+    var more = el('li', 'more');
+    [['How to play', 'how'], ['Settings', 'settings']].forEach(function (it) {
+      var b = el('button', null, it[0]); b.addEventListener('click', function () { audioUnlock(); sfx.tap(); openSheet(it[1]); }); more.appendChild(b);
+    });
+    m.appendChild(more);
+    fitTitle();
+  }
+  // The title has to fit inside the pool. Where it does not, the pawns shrink, then the definition goes, then the pawns,
+  // and last the rows close up.
+  function fitTitle() {
+    var steps = ['', ' fit1', ' fit1 fit2', ' fit1 fit2 fit3', ' fit1 fit2 fit3 fit4'], kids = titleEl.children, k;
+    if (titleEl.hidden || !kids.length) return;
+    for (k = 0; k < steps.length; k++) {
+      titleEl.className = 'center' + steps[k];
+      if (kids[kids.length - 1].getBoundingClientRect().bottom - (kids[0].offsetParent ? kids[0] : kids[1]).getBoundingClientRect().top <= titleEl.clientHeight + 0.5) break;
+    }
   }
   function buildPauseMenu() {
     var m = $('pauseMenu'); m.textContent = '';
     m.appendChild(menuItem(1, 'Back to the game', null, closeSheets));
     m.appendChild(menuItem(5, 'How to play', null, function () { $('pause').hidden = true; openSheet('how'); }));
-    m.appendChild(menuItem(3, 'Sound', prefs.sound ? 'on' : 'off', function () { prefs.sound = !prefs.sound; savePrefs(); if (prefs.sound) { audioUnlock(); sfx.line(); } buildPauseMenu(); }));
-    if (G && G.mode === 'ai') m.appendChild(menuItem(4, 'Computer', LEVELS[G.level] || 'medium', function () {
-      G.level = (G.level + 1) % 3; prefs.level = G.level; savePrefs(); persist(); buildPauseMenu();
-    }));
-    m.appendChild(menuItem(0, 'Start over', 'new scatter', function () { startGame(G.mode, { level: G.level }); }));
+    m.appendChild(menuItem(2, 'Settings', null, function () { $('pause').hidden = true; openSheet('settings'); }));
+    m.appendChild(menuItem(0, 'Start over', 'new scatter', function () { startGame(G.mode, { skill: G.skill, start: G.state.start }); }));
     m.appendChild(menuItem(6, 'Leave this game', null, function () { persist(); toTitle(); }));
   }
-  function openSheet(id) { if (id === 'pause') buildPauseMenu(); $(id).hidden = false; $(id).scrollTop = 0; syncClock(); }
-  function closeSheets() { $('how').hidden = true; $('pause').hidden = true; syncClock(); }
+  var SHEETS = ['how', 'pause', 'settings'];
+  function sheetOpen() { return SHEETS.some(function (id) { return !$(id).hidden; }); }
+  function openSheet(id) {
+    if (id === 'pause') buildPauseMenu();
+    if (id === 'settings') refreshSettings();
+    $(id).hidden = false; $(id).scrollTop = 0; syncClock();
+  }
+  function closeSheets() {
+    SHEETS.forEach(function (id) { $(id).hidden = true; });
+    if (screen === 'title') buildMainMenu();                        // the level named beside One player may have changed
+    syncClock();
+  }
+
+  // ------------------------------------------------------------------ settings
+  // The computer's six levels, as ai.js plays them. Each is drawn as one of the pond's flowers.
+  var SKILLS = [
+    ['Beginner', 'Glances at two spots and takes the better one.'],
+    ['Easy', 'Weighs up six spots each turn.'],
+    ['Medium', 'Weighs up sixteen spots each turn.'],
+    ['Hard', 'Finds the best spot on the pond, every turn.'],
+    ['Expert', 'Finds its best spots, then tests each one against your reply.'],
+    ['Master', 'Does all of that, and works out the last four pawns exactly.']
+  ];
+  var SKILL_FLOWER = [1, 6, 0, 3, 5, 4];
+  function choices(host, options, pick) {
+    options.forEach(function (o) {
+      var b = el('button', null, o[1]); b._v = o[0];
+      b.addEventListener('click', function () { audioUnlock(); pick(o[0]); savePrefs(); sfx.tap(); refreshSettings(); });
+      host.appendChild(b);
+    });
+  }
+  function buildSettings() {
+    SKILLS.forEach(function (sk, k) {
+      var b = el('button'); b.innerHTML = flowerSVG(SKILL_FLOWER[k]); b.setAttribute('aria-label', 'Level ' + (k + 1) + ', ' + sk[0]);
+      b.addEventListener('click', function () {
+        audioUnlock(); prefs.skill = k + 1; savePrefs();
+        if (G && G.mode === 'ai') { G.skill = k + 1; persist(); }      // takes effect from the computer's next pawn
+        sfx.score(k + 1); refreshSettings();
+      });
+      $('levels').appendChild(b);
+    });
+    choices($('segFirst'), [['turns', 'Take turns'], ['you', 'You'], ['computer', 'The computer']], function (v) { prefs.first = v; });
+    choices($('segPace'), [[0, 'Slow'], [1, 'Steady'], [2, 'Quick']], function (v) { prefs.pace = v; });
+    choices($('segSound'), [[true, 'On'], [false, 'Off']], function (v) { prefs.sound = v; });
+  }
+  function refreshSettings() {
+    var k = G && G.mode === 'ai' && screen === 'game' ? G.skill : prefs.skill;
+    function press(id, v) { Array.prototype.forEach.call($(id).children, function (b) { b.setAttribute('aria-pressed', b._v === v ? 'true' : 'false'); }); }
+    Array.prototype.forEach.call($('levels').children, function (b, i) {
+      b.classList.toggle('lit', i < k); b.classList.toggle('on', i === k - 1); b.setAttribute('aria-pressed', i === k - 1 ? 'true' : 'false');
+    });
+    $('levelName').textContent = SKILLS[k - 1][0] + '.'; $('levelSay').textContent = SKILLS[k - 1][1];
+    press('segFirst', prefs.first); press('segPace', prefs.pace); press('segSound', prefs.sound);
+  }
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', closeSheets); });
   menuBtn.addEventListener('click', function () { audioUnlock(); openSheet('pause'); });
 
   function buildStatics() {
+    buildSettings();
     // wordmark, drawn from the rulebook's lettering
     var lg = A.logo, svg = '<svg class="word" viewBox="0 0 ' + lg.w + ' ' + lg.h + '" role="img" aria-label="Lacuna">';
     lg.paths.forEach(function (p) { svg += '<path d="' + p.d + '" fill="' + p.fill + '"/>'; });
@@ -2110,8 +2803,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     audit: audit, runCount: function () { runCount(); }, resetView: resetView, refresh: refreshSeats, get count() { return cnt; }, set count(v) { cnt = v; }, get clock() { return CK; }, rate: setRate, loupeSpot: loupeSpot, duelOptics: duelOptics, lines: turnLines, liftVec: liftVec, snapR: snapR, holdR: holdR,
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
-    logic: L, start: startGame, toTitle: toTitle, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
-    matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; }
+    logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
+    matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; },
+    offerScreen: function (c) { var q = offerSpot(c); return { x: matX(q.x), y: matY(q.y), size: q.size * LO.k }; }, pour: pour
   };
 })();
 </script>

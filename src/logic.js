@@ -210,6 +210,14 @@
   }
 
   // ---- moves -------------------------------------------------------------------------------
+  // The starting player takes a flower before the rest are poured, so only its color is a choice. Which of the
+  // seven flowers of that color leaves the scatter is settled here, by the game's own seed: it never reaches the pond.
+  function bonusFlower(state, color) {
+    var F = state.flowers, idx = [], k;
+    for (k = 0; k < F.length; k++) if (F[k].c === color && F[k].owner === -1) idx.push(k);
+    if (!idx.length) return -1;
+    return idx[Math.floor(mulberry32(((state.seed >>> 0) ^ 0x9E3779B9) >>> 0)() * idx.length)];
+  }
   function takeBonus(state, i) {
     if (state.phase !== 'bonus') throw new Error('not the opening flower step');
     var f = state.flowers[i];
@@ -289,7 +297,9 @@
              winner: won[0] >= needC ? 0 : won[1] >= needC ? 1 : -1 };
   }
 
-  // ---- computer opponent --------------------------------------------------------------------
+  // ---- a plain computer player ---------------------------------------------------------------
+  // The page's computer is in ai.js. This one is the same thinking written the obvious way, state by state: the tests
+  // use it to play games out, and ai.js is checked against it.
   function candidates(state, dense) {
     var pairs = legalPairs(state), out = [];
     for (var k = 0; k < pairs.length; k++) {
@@ -378,25 +388,14 @@
   }
   function strip(m) { return { i: m.i, j: m.j, t: m.t }; }
 
-  // Opening flower: take one from the color with the most clear lines still open to us.
-  function chooseBonus(state, rng) {
-    var F = state.flowers, pairs = legalPairs(state), perColor = [0, 0, 0, 0, 0, 0, 0], k;
-    for (k = 0; k < pairs.length; k++) perColor[F[pairs[k].i].c]++;
-    var bestC = 0;
-    for (k = 1; k < NCOL; k++) if (perColor[k] > perColor[bestC]) bestC = k;
-    // within that color, take the flower that sits in the fewest clear lines (so we keep our options)
-    var use = {}, idx = [];
-    for (k = 0; k < F.length; k++) if (F[k].owner === -1 && F[k].c === bestC) { idx.push(k); use[k] = 0; }
-    for (k = 0; k < pairs.length; k++) if (F[pairs[k].i].c === bestC) { use[pairs[k].i]++; use[pairs[k].j]++; }
-    idx.sort(function (a, b) { return use[a] - use[b] || (rng() - 0.5); });
-    return idx[0];
-  }
+  // Opening flower: nothing is on the pond yet to go by, so any color.
+  function chooseBonus(state, rng) { return bonusFlower(state, Math.floor(rng() * NCOL)); }
 
   return {
     FLOWER_R: FLOWER_R, PAWN_R: PAWN_R, SCATTER_R: SCATTER_R, NCOL: NCOL, PER: PER, NPAWN: NPAWN,
     setShapes: setShapes, mulberry32: mulberry32, distPointSeg: distPointSeg,
     scatter: scatter, newGame: newGame, lineCheck: lineCheck, pawnSpans: pawnSpans, snapToSpans: snapToSpans,
-    legalPairs: legalPairs, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll,
+    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll,
     score: score, candidates: candidates, evaluate: evaluate, chooseMove: chooseMove, chooseBonus: chooseBonus,
     applyMove: applyMove
   };

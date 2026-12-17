@@ -1,7 +1,7 @@
 /* Lacuna on a screen: drawing, touch, turn flow. Rules live in logic.js. */
 (function () {
   'use strict';
-  var L = LacunaLogic, SH = LacunaShapes, A = window.LACUNA_ASSETS;
+  var L = LacunaLogic, AI = LacunaAI, SH = LacunaShapes, A = window.LACUNA_ASSETS;
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), ctx = stage.getContext('2d'), probe = $('probe');
   var seatEl = [$('seat0'), $('seat1')], menuBtn = $('menuBtn'), titleEl = $('title');
@@ -33,11 +33,21 @@
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be unavailable */ } },
     del: function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
   };
-  var prefs = Object.assign({ sound: true, level: 1, lastStart: -1 }, store.get('lacuna.prefs.v1') || {});
+  // skill: the computer's level, 1 to 6. first: who places first against it ('turns', 'you' or 'computer').
+  // pace: how fast the count plays (0 slow, 1 steady, 2 quick). lastStart, aiStart: who started the last game, to take turns.
+  var OLD_LEVEL = [2, 4, 5];      // the three levels this page had before there were six: easy, medium, hard
+  var prefs = (function () {
+    var kept = store.get('lacuna.prefs.v1') || {}, p = Object.assign({ sound: true, skill: 3, first: 'turns', pace: 1, lastStart: -1, aiStart: -1 }, kept);
+    if (kept.skill == null && kept.level != null) p.skill = OLD_LEVEL[kept.level] || 3;
+    delete p.level;
+    p.skill = clampSkill(p.skill); if (['turns', 'you', 'computer'].indexOf(p.first) < 0) p.first = 'turns'; if (!(p.pace >= 0 && p.pace <= 2)) p.pace = 1;
+    return p;
+  })();
+  function clampSkill(v) { v = Math.round(+v); return v >= 1 && v <= AI.NLEVELS ? v : 3; }
   function savePrefs() { store.set('lacuna.prefs.v1', prefs); }
 
   // ------------------------------------------------------------------ game + view state
-  var G = null;                 // { state, mode: '2p' (across the table) | 'ai' (one player), level, token }
+  var G = null;                 // { state, mode: '2p' (across the table) | 'ai' (one player), skill, token }
   var V = { fl: [], pawnT0: [] };   // per-flower view records; drop time per placed pawn
   var ui = freshUI();
   var fx = { ripples: [], won: {}, final: false, pourUntil: 0 };
@@ -223,6 +233,7 @@
     titleEl.style.left = (LO.bcx - tw / 2) + 'px'; titleEl.style.width = tw + 'px';
     titleEl.style.top = (LO.bcy - th / 2) + 'px'; titleEl.style.height = th + 'px';
     titleEl.style.fontSize = clamp(tw / 17, 15, 21) + 'px';
+    fitTitle();
     dirty = true; kick(0);
   }
 
@@ -298,35 +309,63 @@
   }
 
   // ------------------------------------------------------------------ view records
-  function resetView(pour) {
+  function resetView() {
     var t = now(), F = G.state.flowers, slots = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]];
     V.fl = F.map(function (f) {
       var v = { loc: 'mat', sp: -1, sc: f.c, si: 0, fly: null, land: 0, pourT0: 0, pourDur: 0, px: 0, py: 0 };
       if (f.owner >= 0) { v.loc = 'tray'; v.sp = f.owner; v.si = slots[f.owner][f.c]++; }
-      if (pour && !reduceMotion) {
-        var d = Math.hypot(f.x, f.y) / L.SCATTER_R, a = Math.atan2(f.y, f.x) + (Math.random() - 0.5) * 1.2;
-        v.pourT0 = t + 120 + d * 420 + Math.random() * 160; v.pourDur = 520 + Math.random() * 260;
-        v.px = Math.cos(a) * 14 * Math.random(); v.py = Math.sin(a) * 14 * Math.random();
-      }
       return v;
     });
     V.pawnT0 = G.state.pawns.map(function () { return 0; });
-    fx = { ripples: [], won: {}, final: G.state.phase === 'over', pourUntil: pour && !reduceMotion ? t + 1500 : 0 };
+    // offer: the seven flowers held out before the pour, for the starting player to take one
+    fx = { ripples: [], won: {}, final: G.state.phase === 'over', pourUntil: 0, offer: G.state.phase === 'bonus' ? { t0: t, gone: 0, taken: -1 } : null };
     cnt = null;
     if (G.state.phase === 'over') cnt = { cells: G.state.pawns.map(function (pw, k) { return { poly: pawnCell(k), p: pw.p, t0: -1e9 }; }), active: null, pending: {}, duel: null, done: true, flash: null, log: [], say: '' };
     var sc0 = L.score(G.state);                                  // colors already won when a game is resumed should not chime again
     sc0.colorWinner.forEach(function (w, c) { if (w >= 0) fx.won[w + ':' + c] = 1; });
-    if (pour) kick(1700);
+    kick(900);
+  }
+  // The pour: every flower still on the mat tumbles out from the middle of the pond.
+  function pour(delay) {
+    var t = now() + (delay || 0), F = G.state.flowers, tok = G.token;
+    if (!reduceMotion) V.fl.forEach(function (v, i) {
+      if (v.loc !== 'mat') return;
+      var f = F[i], d = Math.hypot(f.x, f.y) / L.SCATTER_R, a = Math.atan2(f.y, f.x) + (Math.random() - 0.5) * 1.2;
+      v.pourT0 = t + 120 + d * 420 + Math.random() * 160; v.pourDur = 520 + Math.random() * 260;
+      v.px = Math.cos(a) * 14 * Math.random(); v.py = Math.sin(a) * 14 * Math.random();
+    });
+    fx.pourUntil = reduceMotion ? 0 : t + 1500;
+    setTimeout(function () { if (G && G.token === tok) sfx.pour(); }, reduceMotion ? 0 : delay || 0);
+    kick(1800 + (delay || 0));
+  }
+  // Before the pour the starting player takes one flower. Seven are held out in a ring at the middle of the pond, one
+  // of each color: where color c sits and how big it is drawn, in mat millimetres, never too small for a fingertip.
+  function offerSpot(c) {
+    var a = -Math.PI / 2 + c * 2 * Math.PI / L.NCOL, r = Math.max(88, 68 / LO.k);
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r, size: Math.max(40, 31 / LO.k) };
+  }
+  function drawOffer(t, pulse) {
+    var o = fx.offer, g = o.gone ? clamp((t - o.gone) / 280, 0, 1) : 0, c;
+    if (g >= 1) { fx.offer = null; return; }                         // taken: the other six have gone back in the tube
+    for (c = 0; c < L.NCOL; c++) {
+      if (o.gone && c === o.taken) continue;                         // that one is on its way to a tray
+      var q = offerSpot(c), u = reduceMotion ? 1 : clamp((t - o.t0 - 140 - c * 50) / 380, 0, 1), x = matX(q.x), y = matY(q.y);
+      if (u <= 0) continue;
+      var on = ui.bonus === c, size = q.size * LO.k * (0.55 + 0.45 * easeBack(u)) * (1 - 0.35 * easeOut(g)) * (on ? 1.1 : 1);
+      drawFlower(c, x, y, size, (1 - easeOut(u)) * -1.4, clamp(u * 3, 0, 1) * (1 - g) * (ui.bonus >= 0 && !on ? 0.5 : 1));
+      if (on && !o.gone) ring(x, y, size * 0.5 + 5 + pulse * 1.5, CREAM, 1.6, 0.95);
+    }
   }
   function traySlotCount(p, c) {
     var n = 0;
     for (var i = 0; i < V.fl.length; i++) if (V.fl[i].loc !== 'mat' && V.fl[i].sp === p && V.fl[i].sc === c) n++;
     return n;
   }
-  function sendToTray(i, p, delay, dur) {
+  // from: where the flower sets off from when that is not its place on the mat ({x, y, size} in mat millimetres)
+  function sendToTray(i, p, delay, dur, from) {
     var v = V.fl[i], f = G.state.flowers[i];
     v.si = traySlotCount(p, f.c); v.sp = p; v.loc = 'fly';
-    v.fly = { t0: now() + (delay || 0), dur: reduceMotion ? 1 : dur || 560, x: f.x, y: f.y, rot: f.rot };
+    v.fly = { t0: now() + (delay || 0), dur: reduceMotion ? 1 : dur || 560, x: from ? from.x : f.x, y: from ? from.y : f.y, rot: from ? 0 : f.rot, size: from ? from.size : 2 * L.FLOWER_R };
     kick((dur || 560) + 500 + (delay || 0));
   }
   function flowerPose(i, t) {
@@ -347,7 +386,7 @@
     var x0 = matX(fl.x), y0 = matY(fl.y), dx = end.x - x0, dy = end.y - y0, d = Math.hypot(dx, dy) || 1, lift = Math.sin(Math.PI * w) * d * 0.1;
     if (w >= 1) { v.loc = 'tray'; v.fly = null; v.land = t; return end; }
     return { x: lerp(x0, end.x, k) + (-dy / d) * lift, y: lerp(y0, end.y, k) + (dx / d) * lift,
-             size: lerp(LO.flower, end.size, k) * (1 + 0.28 * Math.sin(Math.PI * w)), rot: lerp(fl.rot, end.rot, k), a: 1 };
+             size: lerp(fl.size * LO.k, end.size, k) * (1 + 0.28 * Math.sin(Math.PI * w)), rot: lerp(fl.rot, end.rot, k), a: 1 };
   }
 
   // ------------------------------------------------------------------ drawing
@@ -422,6 +461,7 @@
       var v = V.fl[i];
       if (v.loc === 'tray') continue;
       if (v.loc === 'fly') { flying.push(i); continue; }
+      if (st.phase === 'bonus') continue;                          // not poured yet
       pose = flowerPose(i, t); if (pose.a <= 0) continue;
       var mul = 1, al = 1;
       if (showSel && (i === sel.line.i || i === sel.line.j)) {     // stands proud, but never into a pawn waiting right beside it
@@ -446,7 +486,8 @@
 
     // marks
     var rr = LO.flower * 0.5;
-    if (ui.bonus >= 0) { f = F[ui.bonus]; ring(matX(f.x), matY(f.y), rr + 4 + pulse * 1.5, CREAM, 1.6, 0.95); }
+    if (fx.offer && !fx.offer.gone && st.phase !== 'bonus') fx.offer = null;
+    if (fx.offer) drawOffer(t, pulse);
     if (ui.flash && t < ui.flash.until) drawBlockers(ui.flash.i, ui.flash.j, ui.flash.check, 1);
     if (showSel) {
       ui.alts.forEach(function (al) {
@@ -475,7 +516,7 @@
     }
     flying.forEach(function (j) {
       var fv = V.fl[j], g0 = F[j];
-      if (fv.fly && t < fv.fly.t0) { drawFlower(g0.c, matX(g0.x), matY(g0.y), LO.flower, g0.rot, 1); return; }   // still waiting its turn to lift off
+      if (fv.fly && t < fv.fly.t0) { drawFlower(g0.c, matX(fv.fly.x), matY(fv.fly.y), fv.fly.size * LO.k, fv.fly.rot, 1); return; }   // still waiting its turn to lift off
       pose = flowerPose(j, t); drawFlower(g0.c, pose.x, pose.y, pose.size, pose.rot, 1);
     });
   }
@@ -493,8 +534,9 @@
   function setRate(r) { var t = now(); CK.v0 = vnow(t); CK.stamp = t; CK.rate = r; armWait(); }
   function syncClock() {
     if (!cnt || cnt.done) return;
-    setRate(document.hidden || !$('how').hidden || !$('pause').hidden ? 0 : hurry ? 5 : 1);
+    setRate(document.hidden || sheetOpen() ? 0 : hurry ? 5 : PACE[prefs.pace]);
   }
+  var PACE = [0.7, 1, 1.8];                                         // slow, steady, quick
 
   var TINT = ['242,185,59', '205,211,219'];
   function cellPath(poly) {
@@ -796,8 +838,8 @@
       var mine = st.turn === p, name = NAMES[st.turn] || '', human = isHuman(p), text = '', btns = [], opt = { on: mine };
       if (st.phase === 'bonus') {
         if (mine && human) {
-          if (ui.bonus >= 0) { text = 'Take this ' + COLOR_WORD[st.flowers[ui.bonus].c] + ' flower?'; btns.push({ cls: 'go', label: 'Take this flower', fn: confirmBonus }); }
-          else text = NAMES[p] + ' goes first. Take any one flower.';
+          if (ui.bonus >= 0) { text = 'Take this ' + COLOR_WORD[ui.bonus] + ' flower?'; btns.push({ cls: 'go', label: 'Take this flower', fn: confirmBonus }); }
+          else text = NAMES[p] + ' goes first. Take one flower before the rest are poured.';
         }
         else if (mine) text = NAMES[p] + ' goes first and takes a flower.';
         else text = name + ' goes first.';
@@ -994,9 +1036,10 @@
     }
     return best;
   }
-  function pickBonus(p) {
-    var i = pickFlower(p.x, p.y, LO.hitR * 1.4);
-    if (i >= 0 && i !== ui.bonus) { sfx.tap(); ui.bonus = i; refreshSeats(); }
+  function pickBonus(p) {                                            // the offered flower under the finger: ui.bonus is its color
+    var best = -1, bd = Infinity, c, q, d;
+    for (c = 0; c < L.NCOL; c++) { q = offerSpot(c); d = Math.hypot(matX(q.x) - p.x, matY(q.y) - p.y); if (d < bd) { bd = d; best = c; } }
+    if (bd <= Math.max(offerSpot(0).size * LO.k * 0.5 + 12, 28) && best !== ui.bonus) { sfx.tap(); ui.bonus = best; refreshSeats(); }
     kick(0);
   }
   var activePointer = null;
@@ -1065,7 +1108,7 @@
   document.addEventListener('dblclick', function (ev) { ev.preventDefault(); });
   document.addEventListener('contextmenu', function (ev) { if (ev.target === stage) ev.preventDefault(); });
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') { if (!$('how').hidden || !$('pause').hidden) closeSheets(); else if (screen === 'game' && G && ui.sel && !ui.held && !ui.lock) putBack(); }
+    if (ev.key === 'Escape') { if (sheetOpen()) closeSheets(); else if (screen === 'game' && G && ui.sel && !ui.held && !ui.lock) putBack(); }
     if (ev.key === 'Enter' && screen === 'game' && G && canTouch()) { if (ui.sel && !ui.held) confirmPlace(); else if (ui.bonus >= 0) confirmBonus(); }
   });
 
@@ -1074,34 +1117,38 @@
   // just before, so that coming back plays the count again. A finished game is not kept.
   function savedForm() {
     if (!G) return null;
-    if (G.state.phase === 'over') return G.before && !fx.final ? { state: G.before, mode: G.mode, level: G.level } : null;
-    return { state: G.state, mode: G.mode, level: G.level };
+    if (G.state.phase === 'over') return G.before && !fx.final ? { state: G.before, mode: G.mode, skill: G.skill } : null;
+    return { state: G.state, mode: G.mode, skill: G.skill };
   }
   function persist() { if (!G) return; var keep = savedForm(); if (keep) store.set('lacuna.save.v1', keep); else store.del('lacuna.save.v1'); }
   function snapshot() { return G && screen === 'game' ? savedForm() : null; }
 
+  // Who places first in a new game. Against the computer that is a setting; take turns starts with a coin toss.
+  function whoStarts(mode, again) {
+    var coin = Math.random() < 0.5 ? 0 : 1;
+    if (mode !== 'ai') return again && prefs.lastStart >= 0 ? 1 - prefs.lastStart : coin;
+    return prefs.first === 'you' ? 0 : prefs.first === 'computer' ? 1 : prefs.aiStart >= 0 ? 1 - prefs.aiStart : coin;
+  }
   function startGame(mode, opts, saved) {
-    var start;
-    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', level: saved.level == null ? prefs.level : saved.level, token: (G ? G.token : 0) + 1 };
+    var start, tok = (G ? G.token : 0) + 1;
+    // a game saved before there were six levels carries one of the old three
+    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok };
     else {
-      start = opts.start != null ? opts.start : Math.random() < 0.5 ? 0 : 1;
-      G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, level: opts.level == null ? prefs.level : opts.level, token: (G ? G.token : 0) + 1 };
-      prefs.lastStart = start; savePrefs();
+      start = opts.start != null ? opts.start : whoStarts(mode, !!opts.again);
+      G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, skill: opts.skill == null ? prefs.skill : clampSkill(opts.skill), token: tok };
+      prefs.lastStart = start; if (mode === 'ai') prefs.aiStart = start;
+      savePrefs();
     }
     ui = freshUI(); hurry = false; screen = 'game';
     titleEl.hidden = true; closeSheets();
     seatEl[0].hidden = seatEl[1].hidden = false; menuBtn.hidden = false;
-    applyLayout(); resetView(!saved);
-    if (!saved) sfx.pour();
+    applyLayout(); resetView();
     persist(); refreshSeats();
     var st = G.state;
     if (st.phase === 'resolve') runCount();
     else if (st.phase !== 'over' && !isHuman(st.turn)) computerTurn();
   }
-  function playAgain() {
-    var next = prefs.lastStart === 0 ? 1 : 0;            // take turns going first
-    startGame(G.mode, { level: G.level, start: next });
-  }
+  function playAgain() { startGame(G.mode, { again: true }); }
   function toTitle() {
     if (G) G.token++;
     screen = 'title'; ui = freshUI();
@@ -1111,9 +1158,12 @@
 
   function confirmBonus() {
     if (!G || G.state.phase !== 'bonus' || ui.bonus < 0) return;
-    var i = ui.bonus, p = G.state.start;
-    L.takeBonus(G.state, i); ui.bonus = -1;
-    sfx.take(0); sendToTray(i, p, 0);
+    var st = G.state, p = st.start, c = ui.bonus, i = L.bonusFlower(st, c);
+    L.takeBonus(st, i); ui.bonus = -1;
+    // the chosen flower goes to its tray, the other six go back, and the rest are poured
+    sfx.take(0); sendToTray(i, p, 0, 620, offerSpot(c));
+    if (fx.offer) { fx.offer.gone = now(); fx.offer.taken = c; }
+    pour(reduceMotion ? 0 : 420);
     afterMove();
   }
   function confirmPlace() {
@@ -1140,24 +1190,45 @@
   function computerTurn() {
     var tok = G.token, st = G.state, p = st.turn, rng = Math.random;
     ui.lock = true; ui.think = p; refreshSeats();
-    sleep(650).then(function () {
+    // Not before the flowers have settled, or before the seven on offer have all appeared. And where the top level is
+    // about to work the end of the game out, which can hold the screen still for a moment at a time, not before the
+    // last move's flowers have reached their tray.
+    var deep = st.phase === 'place' && (AI.LEVELS[G.skill - 1].exact || 0) >= 2 * L.NPAWN - st.pawns.length;
+    sleep(Math.max(st.phase === 'bonus' ? 1100 : deep ? 1050 : 650, fx.pourUntil - now() + 150)).then(function () {
       if (!G || G.token !== tok) return;
       if (st.phase === 'bonus') {
-        var bi = L.chooseBonus(st, rng); ui.bonus = bi; sfx.tap(); kick(700);
-        return sleep(700).then(function () { if (G.token !== tok) return; ui.think = -1; ui.lock = false; confirmBonus(); });
+        ui.bonus = st.flowers[L.chooseBonus(st, rng)].c; sfx.tap(); kick(800);
+        return sleep(800).then(function () { if (!G || G.token !== tok) return; ui.think = -1; ui.lock = false; confirmBonus(); });
       }
-      var m = L.chooseMove(st, G.level, rng);
-      if (!m) { ui.think = -1; ui.lock = false; refreshSeats(); return; }
-      var r = L.lineCheck(st, m.i, m.j), a = st.flowers[m.i], b = st.flowers[m.j], home = rackScreen(p), dur = reduceMotion ? 1 : 720;
-      // carry the pawn from the rack to its spot; the pair lights up as it arrives
-      ui.think = -1; ui.alts = [];
-      ui.sel = { line: { i: m.i, j: m.j, ax: a.x, ay: a.y, bx: b.x, by: b.y, spans: r.spans, len: r.len }, t: m.t };
-      ui.auto = { t0: now(), dur: dur, x: home.x, y: home.y, s: home.s };
-      refreshSeats(); kick(dur + 900);
-      return sleep(dur * 0.85).then(function () { if (G && G.token === tok) sfx.line(); return sleep(dur * 0.15 + 620); }).then(function () {
+      return ponder(st, tok).then(function (m) {
         if (!G || G.token !== tok) return;
-        ui.lock = false; ui.auto = null; commitMove(m.i, m.j, m.t);
+        if (!m) { ui.think = -1; ui.lock = false; refreshSeats(); return; }
+        var r = L.lineCheck(st, m.i, m.j), a = st.flowers[m.i], b = st.flowers[m.j], home = rackScreen(p), dur = reduceMotion ? 1 : 720;
+        // carry the pawn from the rack to its spot; the pair lights up as it arrives
+        ui.think = -1; ui.alts = [];
+        ui.sel = { line: { i: m.i, j: m.j, ax: a.x, ay: a.y, bx: b.x, by: b.y, spans: r.spans, len: r.len }, t: m.t };
+        ui.auto = { t0: now(), dur: dur, x: home.x, y: home.y, s: home.s };
+        refreshSeats(); kick(dur + 900);
+        return sleep(dur * 0.85).then(function () { if (G && G.token === tok) sfx.line(); return sleep(dur * 0.15 + 620); }).then(function () {
+          if (!G || G.token !== tok) return;
+          ui.lock = false; ui.auto = null; commitMove(m.i, m.j, m.t);
+        });
       });
+    });
+  }
+  // The computer's choice of spot. Every level answers at once except the top one near the end of the game, which
+  // works the last pawns out exactly: that runs in short bursts so the screen stays alive, for THINK_MS at most.
+  var THINK_MS = 1500;
+  function ponder(st, tok) {
+    var th = AI.thinkAbout(st, G.skill, Math.random, { ms: THINK_MS });
+    return new Promise(function (resolve) {
+      (function burst() {
+        if (!G || G.token !== tok) { resolve(null); return; }
+        try { if (th.step(14)) resolve(th.move); else setTimeout(burst, 0); }
+        catch (e) {                                                   // never leave the game waiting on a pawn: play a plain move, and let the error be seen
+          resolve(L.chooseMove(st, 1, Math.random)); setTimeout(function () { throw e; }, 0);
+        }
+      })();
     });
   }
 
@@ -1384,32 +1455,97 @@
     li.appendChild(b); return li;
   }
   function backItem(fn) { var li = el('li'), b = el('button', 'back', 'Back'); b.addEventListener('click', fn); li.appendChild(b); return li; }
-  var LEVELS = ['easy', 'medium', 'hard'];
   function buildMainMenu() {
     var m = $('mainMenu'), saved = store.get('lacuna.save.v1'); m.textContent = '';
     if (saved && saved.state && saved.state.v === 1 && saved.state.phase !== 'over')
       m.appendChild(menuItem(4, 'Continue', saved.mode === 'ai' ? 'one player' : 'two players', function () { startGame(null, null, saved); }));
     m.appendChild(menuItem(0, 'Two players', null, function () { startGame('2p', {}); }));
-    m.appendChild(menuItem(1, 'One player', 'against the computer', function () { startGame('ai', {}); }));
-    m.appendChild(menuItem(5, 'How to play', null, function () { openSheet('how'); }));
+    m.appendChild(menuItem(1, 'One player', SKILLS[prefs.skill - 1][0].toLowerCase(), function () { startGame('ai', {}); }));
+    // the two that are not games sit side by side underneath, to leave the pool to the rest
+    var more = el('li', 'more');
+    [['How to play', 'how'], ['Settings', 'settings']].forEach(function (it) {
+      var b = el('button', null, it[0]); b.addEventListener('click', function () { audioUnlock(); sfx.tap(); openSheet(it[1]); }); more.appendChild(b);
+    });
+    m.appendChild(more);
+    fitTitle();
+  }
+  // The title has to fit inside the pool. Where it does not, the pawns shrink, then the definition goes, then the pawns,
+  // and last the rows close up.
+  function fitTitle() {
+    var steps = ['', ' fit1', ' fit1 fit2', ' fit1 fit2 fit3', ' fit1 fit2 fit3 fit4'], kids = titleEl.children, k;
+    if (titleEl.hidden || !kids.length) return;
+    for (k = 0; k < steps.length; k++) {
+      titleEl.className = 'center' + steps[k];
+      if (kids[kids.length - 1].getBoundingClientRect().bottom - (kids[0].offsetParent ? kids[0] : kids[1]).getBoundingClientRect().top <= titleEl.clientHeight + 0.5) break;
+    }
   }
   function buildPauseMenu() {
     var m = $('pauseMenu'); m.textContent = '';
     m.appendChild(menuItem(1, 'Back to the game', null, closeSheets));
     m.appendChild(menuItem(5, 'How to play', null, function () { $('pause').hidden = true; openSheet('how'); }));
-    m.appendChild(menuItem(3, 'Sound', prefs.sound ? 'on' : 'off', function () { prefs.sound = !prefs.sound; savePrefs(); if (prefs.sound) { audioUnlock(); sfx.line(); } buildPauseMenu(); }));
-    if (G && G.mode === 'ai') m.appendChild(menuItem(4, 'Computer', LEVELS[G.level] || 'medium', function () {
-      G.level = (G.level + 1) % 3; prefs.level = G.level; savePrefs(); persist(); buildPauseMenu();
-    }));
-    m.appendChild(menuItem(0, 'Start over', 'new scatter', function () { startGame(G.mode, { level: G.level }); }));
+    m.appendChild(menuItem(2, 'Settings', null, function () { $('pause').hidden = true; openSheet('settings'); }));
+    m.appendChild(menuItem(0, 'Start over', 'new scatter', function () { startGame(G.mode, { skill: G.skill, start: G.state.start }); }));
     m.appendChild(menuItem(6, 'Leave this game', null, function () { persist(); toTitle(); }));
   }
-  function openSheet(id) { if (id === 'pause') buildPauseMenu(); $(id).hidden = false; $(id).scrollTop = 0; syncClock(); }
-  function closeSheets() { $('how').hidden = true; $('pause').hidden = true; syncClock(); }
+  var SHEETS = ['how', 'pause', 'settings'];
+  function sheetOpen() { return SHEETS.some(function (id) { return !$(id).hidden; }); }
+  function openSheet(id) {
+    if (id === 'pause') buildPauseMenu();
+    if (id === 'settings') refreshSettings();
+    $(id).hidden = false; $(id).scrollTop = 0; syncClock();
+  }
+  function closeSheets() {
+    SHEETS.forEach(function (id) { $(id).hidden = true; });
+    if (screen === 'title') buildMainMenu();                        // the level named beside One player may have changed
+    syncClock();
+  }
+
+  // ------------------------------------------------------------------ settings
+  // The computer's six levels, as ai.js plays them. Each is drawn as one of the pond's flowers.
+  var SKILLS = [
+    ['Beginner', 'Glances at two spots and takes the better one.'],
+    ['Easy', 'Weighs up six spots each turn.'],
+    ['Medium', 'Weighs up sixteen spots each turn.'],
+    ['Hard', 'Finds the best spot on the pond, every turn.'],
+    ['Expert', 'Finds its best spots, then tests each one against your reply.'],
+    ['Master', 'Does all of that, and works out the last four pawns exactly.']
+  ];
+  var SKILL_FLOWER = [1, 6, 0, 3, 5, 4];
+  function choices(host, options, pick) {
+    options.forEach(function (o) {
+      var b = el('button', null, o[1]); b._v = o[0];
+      b.addEventListener('click', function () { audioUnlock(); pick(o[0]); savePrefs(); sfx.tap(); refreshSettings(); });
+      host.appendChild(b);
+    });
+  }
+  function buildSettings() {
+    SKILLS.forEach(function (sk, k) {
+      var b = el('button'); b.innerHTML = flowerSVG(SKILL_FLOWER[k]); b.setAttribute('aria-label', 'Level ' + (k + 1) + ', ' + sk[0]);
+      b.addEventListener('click', function () {
+        audioUnlock(); prefs.skill = k + 1; savePrefs();
+        if (G && G.mode === 'ai') { G.skill = k + 1; persist(); }      // takes effect from the computer's next pawn
+        sfx.score(k + 1); refreshSettings();
+      });
+      $('levels').appendChild(b);
+    });
+    choices($('segFirst'), [['turns', 'Take turns'], ['you', 'You'], ['computer', 'The computer']], function (v) { prefs.first = v; });
+    choices($('segPace'), [[0, 'Slow'], [1, 'Steady'], [2, 'Quick']], function (v) { prefs.pace = v; });
+    choices($('segSound'), [[true, 'On'], [false, 'Off']], function (v) { prefs.sound = v; });
+  }
+  function refreshSettings() {
+    var k = G && G.mode === 'ai' && screen === 'game' ? G.skill : prefs.skill;
+    function press(id, v) { Array.prototype.forEach.call($(id).children, function (b) { b.setAttribute('aria-pressed', b._v === v ? 'true' : 'false'); }); }
+    Array.prototype.forEach.call($('levels').children, function (b, i) {
+      b.classList.toggle('lit', i < k); b.classList.toggle('on', i === k - 1); b.setAttribute('aria-pressed', i === k - 1 ? 'true' : 'false');
+    });
+    $('levelName').textContent = SKILLS[k - 1][0] + '.'; $('levelSay').textContent = SKILLS[k - 1][1];
+    press('segFirst', prefs.first); press('segPace', prefs.pace); press('segSound', prefs.sound);
+  }
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', closeSheets); });
   menuBtn.addEventListener('click', function () { audioUnlock(); openSheet('pause'); });
 
   function buildStatics() {
+    buildSettings();
     // wordmark, drawn from the rulebook's lettering
     var lg = A.logo, svg = '<svg class="word" viewBox="0 0 ' + lg.w + ' ' + lg.h + '" role="img" aria-label="Lacuna">';
     lg.paths.forEach(function (p) { svg += '<path d="' + p.d + '" fill="' + p.fill + '"/>'; });
@@ -1493,7 +1629,8 @@
     audit: audit, runCount: function () { runCount(); }, resetView: resetView, refresh: refreshSeats, get count() { return cnt; }, set count(v) { cnt = v; }, get clock() { return CK; }, rate: setRate, loupeSpot: loupeSpot, duelOptics: duelOptics, lines: turnLines, liftVec: liftVec, snapR: snapR, holdR: holdR,
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
-    logic: L, start: startGame, toTitle: toTitle, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
-    matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; }
+    logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
+    matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; },
+    offerScreen: function (c) { var q = offerSpot(c); return { x: matX(q.x), y: matY(q.y), size: q.size * LO.k }; }, pour: pour
   };
 })();

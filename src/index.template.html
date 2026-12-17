@@ -72,9 +72,19 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 .center{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
 .center[hidden]{display:none}
 .center>*{pointer-events:auto}
+#title>*{flex:none}
 #title .pair{display:flex;align-items:flex-end;justify-content:center;gap:6%;width:100%;margin-bottom:6%}
 #title .pair img{display:block;height:auto;width:15%;-webkit-user-drag:none}
 #title svg.word{display:block;width:74%;height:auto}
+#title.fit1 .pair{margin-bottom:4%}
+#title.fit1 .pair img{width:11.5%}
+#title.fit1 .menu{margin-top:5%}
+#title.fit2 .def{display:none}
+#title.fit3 .pair{display:none}
+#title.fit4 .menu{margin-top:2%}
+#title.fit4 .menu li+li{margin-top:0}
+#title.fit4 .menu button{min-height:44px}
+#title.fit4 .menu small{display:none}
 #title .def{margin:5% 0 0;color:var(--cream-dim);font-size:.94em;line-height:1.35;text-wrap:balance}
 #title .def b{font-weight:600;color:var(--cream)}
 .menu{list-style:none;margin:7% 0 0;padding:0;display:flex;flex-direction:column;align-items:stretch;min-width:62%}
@@ -84,6 +94,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 .menu button svg{flex:none;width:1.25em;height:1.25em}
 .menu button small{font-size:.74em;color:var(--cream-dim);margin-left:auto;padding-left:.8em}
 .menu .back{color:var(--cream-dim);font-size:.94em;justify-content:center;padding-left:14px}
+.menu .more{display:flex;gap:2px;margin-top:4px}
+.menu .more button{flex:1 1 auto;width:auto;min-height:44px;justify-content:center;padding:4px 10px;font-size:.98em;color:rgba(255,241,231,.74)}
 .menu .ask{color:var(--cream-dim);font-size:.94em;margin:0 0 6px;text-align:center}
 
 /* ---- how to play / pause ---- */
@@ -105,6 +117,20 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 #pause{background:rgba(9,4,5,.94)}
 #pause .menu{margin-top:1.2em;min-width:0;max-width:19em}
 #pause .col{display:flex;flex-direction:column;align-items:flex-start}
+
+/* ---- settings: the computer's level is a row of the pond's flowers, lit up to the one chosen ---- */
+.levels{display:flex;gap:1.5%;max-width:23em;margin:.8em 0 .6em -1.2%}
+.levels button{flex:1;min-width:0;aspect-ratio:1;border-radius:50%;padding:1.6%;opacity:.24;transition:opacity .18s}
+.levels button svg{display:block;width:100%;height:100%;transform:scale(.72)}
+.levels button.lit{opacity:1}
+.levels button.on{box-shadow:inset 0 0 0 1.5px var(--cream)}
+.levels button:active{background:var(--cream-faint)}
+.sheet p.lvl{margin:0 0 .45em;min-height:2.7em}
+.sheet p.lvl b{font-weight:600}
+.seg{display:inline-flex;max-width:100%;border-radius:999px;box-shadow:inset 0 0 0 1px var(--cream-faint);margin:.55em 0 .6em}
+.seg button{min-height:44px;padding:0 1.05em;border-radius:999px;white-space:nowrap;color:var(--cream-dim);font-size:clamp(14px,4.4vw,1em)}
+.seg button:active{background:var(--cream-faint)}
+.seg button[aria-pressed="true"]{background:var(--cream);color:#1b1206;font-weight:600}
 </style>
 </head>
 <body>
@@ -127,11 +153,11 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   <button class="close x" data-close aria-label="Close"></button>
   <div class="col">
     <h1>How to play</h1>
-    <p>Lacuna is a game for two. Forty-nine flowers lie scattered on a pond at night, seven in each of seven colors. Collect the most flowers in the most colors.</p>
+    <p>Lacuna is a game for two, played with forty-nine flowers on a pond at night: seven in each of seven colors. Collect the most flowers in the most colors.</p>
     <div class="seven" id="seven"></div>
 
     <h2>To begin</h2>
-    <p>The starting player is chosen at random and takes any one flower. Then you take turns placing pawns, starting player first. Each side has six.</p>
+    <p>The starting player takes one flower of any color. The other forty-eight are then poured onto the pond, and you take turns placing pawns, starting player first. Each side has six.</p>
 
     <h2>On your turn</h2>
     <p>Find two flowers of the same color with a clear straight line between their centers. Nothing may touch that line: no other flower, no pawn. Put one of your pawns on that line, anywhere it fits between the two flowers, and take both.</p>
@@ -149,6 +175,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <h2>On this screen</h2>
     <p>Drag a pawn onto the pond. As it moves it catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line to where you want it, let go, then press <i>Place pawn</i>. Nothing is taken until you do.</p>
     <p>Where several lines pass through the same spot, tap the pawn to step through them. To aim at one pair, start on either flower and pull the pawn toward its match. The mark under a column of your flowers appears when that color is yours.</p>
+    <p>Settings, on the title and in the menu, chooses how well the computer plays and who places first against it.</p>
     <p class="note"><a id="videoLink" href="https://www.youtube.com/watch?v=t1hCGml0xXQ" target="_blank" rel="noopener">Watch the rules explainer</a></p>
     <p class="note">Game design Mark Gerrits. Art Nick Liefhebber. Pawn sculpts Lloyd3DProjects. Published by CMYK.</p>
   </div>
@@ -162,9 +189,33 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   </div>
 </div>
 
+<div class="sheet" id="settings" hidden>
+  <button class="close x" data-close aria-label="Close"></button>
+  <div class="col">
+    <h1>Settings</h1>
+
+    <h2 id="hLevel">The computer</h2>
+    <div class="levels" id="levels" role="group" aria-labelledby="hLevel"></div>
+    <p class="lvl" aria-live="polite"><b id="levelName"></b> <span id="levelSay"></span></p>
+    <p class="note">Six levels. Each wins about seven games in ten against the one before it.</p>
+
+    <h2 id="hFirst">Who places first</h2>
+    <div class="seg" id="segFirst" role="group" aria-labelledby="hFirst"></div>
+    <p class="note">Against the computer. Whoever places first also takes the opening flower.</p>
+
+    <h2 id="hPace">The count</h2>
+    <div class="seg" id="segPace" role="group" aria-labelledby="hPace"></div>
+    <p class="note">How fast the flowers are counted at the end. You can still speed it up as it plays.</p>
+
+    <h2 id="hSound">Sound</h2>
+    <div class="seg" id="segSound" role="group" aria-labelledby="hSound"></div>
+  </div>
+</div>
+
 <script>window.LACUNA_ASSETS=/*{{ASSETS}}*/null;</script>
 <script>/*{{SHAPES}}*/</script>
 <script>/*{{LOGIC}}*/</script>
+<script>/*{{AI}}*/</script>
 <script>/*{{APP}}*/</script>
 </body>
 </html>
