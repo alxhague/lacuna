@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lacuna</title>
+<meta name="claude:search" content="Lacuna, the two-player flower-collecting board game from CMYK, as a touch game. Players drag a gold or silver pawn onto a night pond; it snaps to the clear line between two matching flowers and collects both, and leftover flowers go to the nearest pawn. Plays on one phone or tablet between two people sitting across from each other, or alone against the computer. Dark cloth mat, colored flower tokens, metal pawns.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lacuna">
+<meta name="theme-color" content="#090405">
+<style>
+/* Lacuna on a screen. The mat is the interface: no panels, pieces sit on the cloth.
+   Cloth #090405 · pool #000 · ripple #181348 · cream #FFF1E7 (the tokens' linework) · gold · silver.
+   Type: Signifier where installed (the rulebook face), otherwise the nearest old-style serif on the device. */
+:root{
+  --cloth:#090405; --cream:#FFF1E7; --cream-dim:rgba(255,241,231,.5); --cream-faint:rgba(255,241,231,.16);
+  --gold-a:#FFE39A; --gold-b:#E8A51E; --silver-a:#F6F8FB; --silver-b:#A9B2C0;
+  --no:#FF5C36; --yes:#3A9AB1;
+  --serif:"Signifier","Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--cloth);color:var(--cream);overflow:hidden;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  font-family:var(--serif);font-size:17px;line-height:1.3;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{position:fixed;inset:0;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#probe{position:fixed;visibility:hidden;pointer-events:none;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offset:3px}
+
+/* ---- the two players' sides ---- */
+.seat{position:absolute;left:0;top:0;pointer-events:none;transform-origin:50% 50%}
+.seat[hidden]{display:none}
+.say{position:absolute;margin:0;line-height:1.27;color:var(--cream-dim);transition:color .25s;text-wrap:balance;overflow:hidden}
+.seat.on .say{color:var(--cream)}
+.say.alert{color:var(--no)!important}
+.acts{position:absolute;display:flex;gap:10px;align-items:center;pointer-events:none}
+.acts.col{flex-direction:column;align-items:flex-start;justify-content:flex-end}
+.acts.col .go{align-self:stretch}
+.acts.end{justify-content:flex-end}
+.acts.col.end{align-items:flex-end}
+.acts.wrap{flex-wrap:wrap;align-content:center}
+.acts.tight{gap:8px}
+.acts.tight .go,.acts.tight .quiet{padding:0 12px;font-size:15px}
+.acts.tight .x{width:40px;height:40px}
+.acts.tight .x::before,.acts.tight .x::after{left:12.5px;right:12.5px;top:19.25px}
+.acts>*{pointer-events:auto}
+.go{min-height:44px;padding:0 20px;border-radius:999px;white-space:nowrap;color:#1b1206;font-weight:600;letter-spacing:.005em;
+  background:linear-gradient(180deg,var(--gold-a),var(--gold-b));box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 1px 0 rgba(0,0,0,.6)}
+.seat.p1 .go{color:#11151b;background:linear-gradient(180deg,var(--silver-a),var(--silver-b))}
+.go:active{filter:brightness(.86)}
+.quiet{min-height:44px;padding:0 16px;border-radius:999px;white-space:nowrap;color:var(--cream);box-shadow:inset 0 0 0 1px var(--cream-faint)}
+.quiet:active{background:var(--cream-faint)}
+.x{width:44px;height:44px;flex:none;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px var(--cream-faint)}
+.x::before,.x::after{content:"";position:absolute;left:14px;right:14px;top:21.25px;height:1.5px;background:var(--cream);border-radius:1px}
+.x::before{transform:rotate(45deg)}.x::after{transform:rotate(-45deg)}
+.x:active{background:var(--cream-faint)}
+
+/* ---- menu button, tucked in a corner of the mat ---- */
+#menuBtn{position:absolute;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(9,4,5,.55)}
+#menuBtn[hidden]{display:none}
+#menuBtn i{display:block;width:16px;height:16px;background:
+  radial-gradient(circle,var(--cream) 0 1.6px,transparent 2px) 0 50%/16px 16px no-repeat,
+  radial-gradient(circle,var(--cream) 0 1.6px,transparent 2px) -6px 50%/16px 16px no-repeat,
+  radial-gradient(circle,var(--cream) 0 1.6px,transparent 2px) 6px 50%/16px 16px no-repeat;opacity:.75}
+#menuBtn:active{background:var(--cream-faint)}
+
+/* ---- title: set inside the pool ---- */
+.center{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+.center[hidden]{display:none}
+.center>*{pointer-events:auto}
+#title .pair{display:flex;align-items:flex-end;justify-content:center;gap:6%;width:100%;margin-bottom:6%}
+#title .pair img{display:block;height:auto;width:15%;-webkit-user-drag:none}
+#title svg.word{display:block;width:74%;height:auto}
+#title .def{margin:5% 0 0;color:var(--cream-dim);font-size:.94em;line-height:1.35;text-wrap:balance}
+#title .def b{font-weight:600;color:var(--cream)}
+.menu{list-style:none;margin:7% 0 0;padding:0;display:flex;flex-direction:column;align-items:stretch;min-width:62%}
+.menu li+li{margin-top:2px}
+.menu button{display:flex;align-items:center;gap:.7em;width:100%;min-height:46px;padding:4px 14px 4px 10px;border-radius:999px;text-align:left;font-size:1.12em}
+.menu button:active{background:var(--cream-faint)}
+.menu button svg{flex:none;width:1.25em;height:1.25em}
+.menu button small{font-size:.74em;color:var(--cream-dim);margin-left:auto;padding-left:.8em}
+.menu .back{color:var(--cream-dim);font-size:.94em;justify-content:center;padding-left:14px}
+.menu .ask{color:var(--cream-dim);font-size:.94em;margin:0 0 6px;text-align:center}
+
+/* ---- how to play / pause ---- */
+.sheet{position:absolute;inset:0;background:var(--cloth);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;
+  padding:max(20px,env(safe-area-inset-top,0px)) max(22px,env(safe-area-inset-right,0px)) max(28px,env(safe-area-inset-bottom,0px)) max(22px,env(safe-area-inset-left,0px))}
+.sheet[hidden]{display:none}
+.sheet .col{max-width:33em;margin:0 auto;padding-top:34px}
+.sheet h1{font-size:1.7em;font-weight:500;line-height:1.15;margin:0 0 .5em;letter-spacing:-.005em}
+.sheet h2{font-size:1em;font-weight:700;font-variant-caps:all-small-caps;letter-spacing:.09em;margin:1.9em 0 .25em}
+.sheet p{margin:0 0 .7em;max-width:62ch}
+.sheet p.note{color:var(--cream-dim);font-size:.94em}
+.sheet figure{margin:1em 0 1.1em;padding:0}
+.sheet figure svg{display:block;width:100%;height:auto;max-width:27em}
+.sheet a{color:var(--cream);text-decoration-color:var(--cream-dim);text-underline-offset:3px}
+.sheet .seven{display:flex;gap:2.4%;margin:.9em 0 1.1em;max-width:22em}
+.sheet .seven svg{flex:1;min-width:0;height:auto}
+.close{position:sticky;top:0;float:right;z-index:2;margin:-6px -8px 0 0}
+.close.x{background:rgba(9,4,5,.8)}
+#pause{background:rgba(9,4,5,.94)}
+#pause .menu{margin-top:1.2em;min-width:0;max-width:19em}
+#pause .col{display:flex;flex-direction:column;align-items:flex-start}
+</style>
+</head>
+<body>
+<canvas id="stage" tabindex="-1" aria-label="The Lacuna mat"></canvas>
+<div id="probe"></div>
+
+<div class="seat p0" id="seat0" hidden><p class="say" aria-live="polite"></p><div class="acts"></div></div>
+<div class="seat p1" id="seat1" hidden><p class="say" aria-live="polite"></p><div class="acts"></div></div>
+
+<button id="menuBtn" hidden aria-label="Menu"><i></i></button>
+
+<div class="center" id="title">
+  <div class="pair"></div>
+  <span class="wordslot"></span>
+  <p class="def"><b>lacuna</b> [luh-<b>koo</b>-nuh] <i>n.</i> A gap between two things.</p>
+  <ul class="menu" id="mainMenu"></ul>
+</div>
+
+<div class="sheet" id="how" hidden>
+  <button class="close x" data-close aria-label="Close"></button>
+  <div class="col">
+    <h1>How to play</h1>
+    <p>Lacuna is a game for two. Forty-nine flowers lie scattered on a pond at night, seven in each of seven colors. Collect the most flowers in the most colors.</p>
+    <div class="seven" id="seven"></div>
+
+    <h2>To begin</h2>
+    <p>The starting player is chosen at random and takes any one flower. Then you take turns placing pawns, starting player first. Each side has six.</p>
+
+    <h2>On your turn</h2>
+    <p>Find two flowers of the same color with a clear straight line between their centers. Nothing may touch that line: no other flower, no pawn. Put one of your pawns anywhere on the line and take both flowers.</p>
+    <figure id="figMove"></figure>
+    <p>A pawn only ever collects two flowers, even where two clear lines cross. It can't stand where it would touch another piece, and nothing is ever moved to make room.</p>
+    <figure id="figBlocked"></figure>
+
+    <h2>When all twelve pawns are down</h2>
+    <p>Every flower still on the pond goes to whoever has the closest pawn. The screen counts them pawn by pawn, and brings out a ruler for the ones too close to call. If the two closest pawns are exactly as far away, each side's next-closest pawn decides.</p>
+    <figure id="figNear"></figure>
+
+    <h2>Winning</h2>
+    <p>Four or more flowers of a color wins that color. Four or more colors wins the game.</p>
+
+    <h2>On this screen</h2>
+    <p>Drag a pawn onto the pond. As it moves it catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line to where you want it, let go, then press <i>Place pawn</i>. Nothing is taken until you do.</p>
+    <p>Where several lines pass through the same spot, tap the pawn to step through them. To aim at one pair, start on either flower and pull the pawn toward its match. The mark under a column of your flowers appears when that color is yours.</p>
+    <p class="note"><a id="videoLink" href="https://www.youtube.com/watch?v=t1hCGml0xXQ" target="_blank" rel="noopener">Watch the rules explainer</a></p>
+    <p class="note">Game design Mark Gerrits. Art Nick Liefhebber. Pawn sculpts Lloyd3DProjects. Published by CMYK.</p>
+  </div>
+</div>
+
+<div class="sheet" id="pause" hidden>
+  <button class="close x" data-close aria-label="Close"></button>
+  <div class="col">
+    <h1>Paused</h1>
+    <ul class="menu" id="pauseMenu"></ul>
+  </div>
+</div>
+
+<script>window.LACUNA_ASSETS=/*{{ASSETS}}*/null;</script>
+<script>/*{{SHAPES}}*/</script>
+<script>/*{{LOGIC}}*/</script>
+<script>/*{{APP}}*/</script>
+</body>
+</html>
