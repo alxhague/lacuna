@@ -12,7 +12,7 @@ On an iPhone or iPad, open it in Safari and choose Share → Add to Home Screen.
 - You place by dragging a pawn onto the pond. It catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line, let go, then press Place pawn.
 - At the end it counts pawn by pawn, one flower at a time, and measures the close calls with a ruler under a magnifier. It takes the pawns in the order that keeps the winner in doubt longest: the flower that wins the game is scored as late as the tally allows, and by the ruler where a close one can be it.
 - Two players get controls facing each of them. One player gets a computer opponent at six levels.
-- The daily game is one pond a day, the same for everyone, against the computer on Medium. The scatter, who places first and the computer's dice all follow from the date where the player is, so two people who make the same moves get the same game.
+- The daily game is one pond a day, the same for everyone, against the computer on Medium. The scatter, who places first, the opening flower and the computer's dice all follow from the date where the player is, so two people who make the same moves get the same game. Nobody chooses the opening flower in a daily game: whoever places first is given the day's flower.
 - Settings holds the computer's level, who places first against it, how fast the end count plays, and sound.
 - A game in progress is kept on the device, so closing the page doesn't lose it.
 
@@ -69,7 +69,7 @@ The browser tests drive the built page in headless Chromium through Playwright (
     python3 test/browser/count.py           # the end-of-game count
     python3 test/browser/count_corners.py   # pausing, rotating, early endings, leaving and returning
     python3 test/browser/settings.py        # the settings sheet, and that the game does what it says
-    python3 test/browser/daily.py           # the daily game: same pond, same computer, what is kept
+    python3 test/browser/daily.py           # the daily game: same pond, same opening flower, same computer, what is kept
     python3 test/browser/layout_audit.py    # nothing overlaps or leaves the screen, on 18 screen sizes
     python3 test/browser/play_through.py    # a whole game played by dragging
     python3 test/browser/think_time.py      # how long the computer takes to choose, at every level

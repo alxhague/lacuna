@@ -20,10 +20,14 @@ SETUP = """() => { const L = __lacuna.logic, NEED = L.PAWN_R + L.FLOWER_R;
         // and where no playable line comes within reach of the spot halfway between them, so letting go there finds nothing else
         const ox = F[b].x, oy = F[b].y; F[b].x = x; F[b].y = y;
         const mx = (F[a].x + x) / 2, my = (F[a].y + y) / 2, reach = __lacuna.snapR() * 1.4 / __lacuna.layout.k;
-        const lonely = L.legalPairs(g).every(p => { const A = F[p.i], B = F[p.j], dx = B.x - A.x, dy = B.y - A.y, l2 = dx * dx + dy * dy;
+        // (judged as the pond will be once the opening flower has gone, and against each line's whole length: a pawn
+        // already riding a line stays on it while the finger is over any part of it, even a part where it cannot stand)
+        let gone = 0; while (gone === a || gone === b) gone++;
+        const h = JSON.parse(JSON.stringify(g)); L.takeBonus(h, gone);
+        const lonely = L.legalPairs(h).every(p => { const A = F[p.i], B = F[p.j], dx = B.x - A.x, dy = B.y - A.y, l2 = dx * dx + dy * dy;
           const tp = Math.max(0, Math.min(1, ((mx - A.x) * dx + (my - A.y) * dy) / l2)), t = L.snapToSpans(p.spans, tp), ends = NEED / Math.sqrt(l2);
           let d = Math.hypot(A.x + dx * t - mx, A.y + dy * t - my); if (tp < ends || tp > 1 - ends) d = Math.min(d, Math.hypot(A.x + dx * tp - mx, A.y + dy * tp - my));
-          return d > reach; });
+          return d > reach && L.distPointSeg(mx, my, A.x, A.y, B.x, B.y).d > reach; });
         if (lonely) made = { a, b }; else { F[b].x = ox; F[b].y = oy; } } }
     if (!made) continue;
     // the opening flower: one that is neither of those two

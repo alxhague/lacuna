@@ -322,7 +322,9 @@
     });
     V.pawnT0 = G.state.pawns.map(function () { return 0; });
     // offer: the seven flowers held out before the pour, for the starting player to take one
-    fx = { ripples: [], won: {}, final: G.state.phase === 'over', pourUntil: 0, offer: G.state.phase === 'bonus' ? { t0: t, gone: 0, taken: -1 } : null };
+    // (in a daily game only the day's flower is held out: `only` is its color)
+    fx = { ripples: [], won: {}, final: G.state.phase === 'over', pourUntil: 0,
+           offer: G.state.phase === 'bonus' ? { t0: t, gone: 0, taken: -1, only: G.daily ? dailyColor(G.daily) : -1 } : null };
     cnt = null;
     if (G.state.phase === 'over') cnt = { cells: G.state.pawns.map(function (pw, k) { return { poly: pawnCell(k), p: pw.p, t0: -1e9 }; }), active: null, pending: {}, duel: null, done: true, flash: null, log: [], say: '' };
     var sc0 = L.score(G.state);                                  // colors already won when a game is resumed should not chime again
@@ -346,14 +348,15 @@
   // of each color: where color c sits and how big it is drawn, in mat millimetres, never too small for a fingertip.
   function offerSpot(c) {
     var a = -Math.PI / 2 + c * 2 * Math.PI / L.NCOL, r = Math.max(88, 68 / LO.k);
+    if (fx.offer && fx.offer.only >= 0) return { x: 0, y: 0, size: Math.max(58, 46 / LO.k) };      // the day's flower, alone in the middle
     return { x: Math.cos(a) * r, y: Math.sin(a) * r, size: Math.max(40, 31 / LO.k) };
   }
   function drawOffer(t, pulse) {
     var o = fx.offer, g = o.gone ? clamp((t - o.gone) / 280, 0, 1) : 0, c;
     if (g >= 1) { fx.offer = null; return; }                         // taken: the other six have gone back in the tube
     for (c = 0; c < L.NCOL; c++) {
-      if (o.gone && c === o.taken) continue;                         // that one is on its way to a tray
-      var q = offerSpot(c), u = reduceMotion ? 1 : clamp((t - o.t0 - 140 - c * 50) / 380, 0, 1), x = matX(q.x), y = matY(q.y);
+      if ((o.gone && c === o.taken) || (o.only >= 0 && c !== o.only)) continue;      // on its way to a tray, or not the day's flower
+      var q = offerSpot(c), u = reduceMotion ? 1 : clamp((t - o.t0 - 140 - (o.only >= 0 ? 0 : c * 50)) / 380, 0, 1), x = matX(q.x), y = matY(q.y);
       if (u <= 0) continue;
       var on = ui.bonus === c, size = q.size * LO.k * (0.55 + 0.45 * easeBack(u)) * (1 - 0.35 * easeOut(g)) * (on ? 1.1 : 1);
       drawFlower(c, x, y, size, (1 - easeOut(u)) * -1.4, clamp(u * 3, 0, 1) * (1 - g) * (ui.bonus >= 0 && !on ? 0.5 : 1));
@@ -841,7 +844,8 @@
     for (p = 0; p < 2; p++) {
       var mine = st.turn === p, name = NAMES[st.turn] || '', human = isHuman(p), text = '', btns = [], opt = { on: mine };
       if (st.phase === 'bonus') {
-        if (mine && human) {
+        if (G.daily) text = NAMES[st.start] + ' goes first. Today\u2019s flower is ' + COLOR_WORD[dailyColor(G.daily)] + '.';      // nobody chooses in a daily game
+        else if (mine && human) {
           if (ui.bonus >= 0) { text = 'Take this ' + COLOR_WORD[ui.bonus] + ' flower?'; btns.push({ cls: 'go', label: 'Take this flower', fn: confirmBonus }); }
           else text = NAMES[p] + ' goes first. Take one flower before the rest are poured.';
         }
@@ -1047,7 +1051,9 @@
     kick(0);
   }
   var activePointer = null;
-  function canTouch() { return screen === 'game' && G && !ui.lock && (G.state.phase === 'bonus' || G.state.phase === 'place') && isHuman(G.state.turn) && now() > fx.pourUntil - 500; }
+  function canTouch() {                                              // (a daily game's opening flower is dealt, never picked)
+    return screen === 'game' && G && !ui.lock && ((G.state.phase === 'bonus' && !G.daily) || G.state.phase === 'place') && isHuman(G.state.turn) && now() > fx.pourUntil - 500;
+  }
 
   stage.addEventListener('pointerdown', function (ev) {
     audioUnlock();
@@ -1155,6 +1161,7 @@
     persist(); refreshSeats();
     var st = G.state;
     if (st.phase === 'resolve') runCount();
+    else if (G.daily && st.phase === 'bonus') dealDaily();
     else if (st.phase !== 'over' && !isHuman(st.turn)) computerTurn();
   }
   function playAgain() { startGame(G.mode, G.daily ? { daily: G.daily } : { again: true }); }      // a daily game again: the same pond
@@ -1178,6 +1185,18 @@
   function dailyLabel(date) { var p = date.split('-'); return MONTHS[+p[1] - 1] + ' ' + (+p[2]); }
   // the computer's dice for one decision of a daily game: the same for everyone who has reached the same turn
   function dailyDice(st) { return L.mulberry32(hash32(G.daily + '/' + st.phase + '/' + st.pawns.length)); }
+  // The day's flower. Whoever places first in a daily game is given it: nobody chooses, so everyone who plays that
+  // day starts from the same position. (It is the draw the computer's dice already made on the days it places first.)
+  function dailyColor(date) { return Math.floor(L.mulberry32(hash32(date + '/bonus/0'))() * L.NCOL); }
+  var DEAL_MS = 1900;                                                 // long enough to read which flower it is
+  function dealDaily() {
+    var tok = G.token, st = G.state;
+    ui.lock = true; refreshSeats(); kick(DEAL_MS);
+    setTimeout(function () {                                          // reading time, so not cut short for reduced motion
+      if (!G || G.token !== tok || screen !== 'game' || st.phase !== 'bonus') return;
+      ui.bonus = dailyColor(G.daily); ui.lock = false; confirmBonus();
+    }, DEAL_MS);
+  }
   // What the player made of each day's pond the first time through, and how often they have played it since.
   function dailyRecord(date) { var all = store.get('lacuna.daily.v1') || {}; return all[date] || null; }
   function recordDaily(date, sc) {
@@ -1692,7 +1711,7 @@
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
     logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, commit: commitMove,
-    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
+    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, color: dailyColor, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
     matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; },
     offerScreen: function (c) { var q = offerSpot(c); return { x: matX(q.x), y: matY(q.y), size: q.size * LO.k }; }, pour: pour
   };
