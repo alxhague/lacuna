@@ -869,7 +869,11 @@
       } else if (st.phase === 'over') {
         var sc = L.score(st);
         text = sc.winner < 0 ? 'No one took four colors.' : NAMES[sc.winner] + ' wins, ' + sc.colorsWon[sc.winner] + ' colors to ' + sc.colorsWon[1 - sc.winner] + '.'; opt.on = true;
-        if (fx.final && (p === 0 || across())) { btns.push({ cls: 'go', label: 'Play again', fn: playAgain }); btns.push({ cls: 'quiet', label: 'Menu', fn: toTitle }); }
+        if (fx.final && (p === 0 || across())) {
+          // a daily game ends on Share; playing its pond again is on the sheet that opens, and in the menu
+          btns.push(G.daily && G.result ? { cls: 'go', label: 'Share', fn: shareNow } : { cls: 'go', label: 'Play again', fn: playAgain });
+          btns.push({ cls: 'quiet', label: 'Menu', fn: toTitle });
+        }
       }
       placeActs(p);
       setSeat(p, text, btns, opt);
@@ -1129,7 +1133,7 @@
     if (!G) return null;
     if (G.state.phase === 'over' && !(G.before && !fx.final)) return null;
     var keep = { state: G.state.phase === 'over' ? G.before : G.state, mode: G.mode, skill: G.skill };
-    if (G.daily) keep.daily = G.daily;
+    if (G.daily) { keep.daily = G.daily; keep.try = G.try; }
     return keep;
   }
   function persist() { if (!G) return; var keep = savedForm(); if (keep) store.set('lacuna.save.v1', keep); else store.del('lacuna.save.v1'); }
@@ -1144,10 +1148,10 @@
   function startGame(mode, opts, saved) {
     var start, tok = (G ? G.token : 0) + 1;
     // a game saved before there were six levels carries one of the old three
-    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok, daily: saved.daily || null };
+    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok, daily: saved.daily || null, try: saved.daily ? saved.try || dailyTryOf(saved.daily) : 0 };
     else if (opts.daily) {
       // the daily game: the pond and who places first come from the date, and the computer is always the same level
-      G = { state: L.newGame(dailySeed(opts.daily), dailyStart(opts.daily)), mode: 'ai', skill: DAILY_SKILL, token: tok, daily: opts.daily };
+      G = { state: L.newGame(dailySeed(opts.daily), dailyStart(opts.daily)), mode: 'ai', skill: DAILY_SKILL, token: tok, daily: opts.daily, try: dailyBegin(opts.daily) };
     } else {
       start = opts.start != null ? opts.start : whoStarts(mode, !!opts.again);
       G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, skill: opts.skill == null ? prefs.skill : clampSkill(opts.skill), token: tok, daily: null };
@@ -1197,20 +1201,122 @@
       ui.bonus = dailyColor(G.daily); ui.lock = false; confirmBonus();
     }, DEAL_MS);
   }
-  // What the player made of each day's pond the first time through, and how often they have played it since.
-  function dailyRecord(date) { var all = store.get('lacuna.daily.v1') || {}; return all[date] || null; }
-  function recordDaily(date, sc) {
-    var all = store.get('lacuna.daily.v1') || {}, days = Object.keys(all).sort(), sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
-    if (!all[date]) all[date] = { won: sc.winner === 0, colors: [sc.colorsWon[0], sc.colorsWon[1]], flowers: [sum(sc.counts[0]), sum(sc.counts[1])], plays: 0 };
-    all[date].plays++;
+  // What the player made of each day's pond. Kept for a day: starts, the times its pond has been begun afresh; plays,
+  // the games finished on it; and the result of the first of those, with try saying which start that game was:
+  // won, colors [the player's, the computer's], flowers likewise, counts (the flowers of each color either side holds)
+  // and ruler ({ c, mm, tie }) where the game came down to a measurement. Results kept before counts and ruler were
+  // have neither.
+  var DAILY_KEY = 'lacuna.daily.v1';
+  function dailyStore(all) {
+    var days = Object.keys(all).sort();
     while (days.length > 40) delete all[days.shift()];                 // keep six weeks or so
-    store.set('lacuna.daily.v1', all);
+    store.set(DAILY_KEY, all);
+  }
+  function dailyRecord(date) { var e = (store.get(DAILY_KEY) || {})[date]; return e && e.won != null ? e : null; }      // null until a game on it is finished
+  function dailyBegin(date) {                                         // a fresh start on that day's pond: which try it is
+    var all = store.get(DAILY_KEY) || {}, e = all[date] || (all[date] = {});
+    e.starts = Math.max(e.starts || 0, e.plays || 0) + 1;
+    dailyStore(all); return e.starts;
+  }
+  function dailyTryOf(date) {                                         // for a game begun before tries were counted
+    var e = (store.get(DAILY_KEY) || {})[date] || {};
+    return Math.max(1, e.starts || 0, (e.plays || 0) + 1);
+  }
+  // A verdict (logic.js) as the page keeps and shares it: from the player's side of the table.
+  function resultOf(v) {
+    var sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+    var res = { won: v.winner === 0, colors: [v.colors[0], v.colors[1]], flowers: [sum(v.counts[0]), sum(v.counts[1])], counts: [v.counts[0].slice(), v.counts[1].slice()] };
+    if (v.ruler) res.ruler = { c: v.ruler.c, mm: +v.ruler.mm.toFixed(3), tie: !!v.ruler.tie };
+    if (v.winner < 0) res.drawn = true;                              // nobody on four colors: flowers left dead level between the sides
+    return res;
+  }
+  function outcome(res) { return res.drawn ? 'Drew' : res.won ? 'Won' : 'Lost'; }
+  function recordDaily(date, res, tryNo) {
+    var all = store.get(DAILY_KEY) || {}, e = all[date] || (all[date] = {}), k;
+    if (e.won == null) { for (k in res) e[k] = res[k]; e.try = tryNo || 1; }      // the first result is the one on record
+    e.plays = (e.plays || 0) + 1; e.starts = Math.max(e.starts || 0, e.plays);
+    dailyStore(all);
   }
   function startDaily() {
     var date = today(), saved = store.get('lacuna.save.v1');
     if (saved && saved.daily === date && saved.state && saved.state.v === 1 && saved.state.phase !== 'over') startGame(null, null, saved);      // today's, left unfinished: carry on
     else startGame('ai', { daily: date });
   }
+  // ------------------------------------------------------------------ sharing a result
+  // A daily game's result as a few lines of text to paste anywhere: the day, the score with the measurement that
+  // settled it where one did, and a row for each color in the order of the trays, a gold circle for every flower the
+  // player holds and a white one for each of the computer's. A ruler marks the color the game turned on.
+  var GOLD_DOT = '\uD83D\uDFE1', WHITE_DOT = '\u26AA', RULER_MARK = '\uD83D\uDCCF';
+  function times(str, n) { var out = ''; while (n-- > 0) out += str; return out; }
+  // how a measurement settled it, in the words the count used: "by a hair" under a twentieth of a millimetre
+  function margin(ru) { return ru.tie ? 'on a tie-break' : ru.mm < 0.05 ? 'by a hair' : 'by ' + ru.mm.toFixed(1) + ' mm'; }
+  // The address to put under a result: this page's own, where it is the hosted page (the one with a web app manifest)
+  // and not a copy of the file opened somewhere else.
+  function linkFor(loc, hosted) { return hosted && loc.protocol === 'https:' ? loc.origin + loc.pathname.replace(/index\.html$/, '') : ''; }
+  function shareText(date, res, tryNo, link) {
+    var lines = ['Lacuna daily, ' + dailyLabel(date) + (tryNo > 1 ? ' (try ' + tryNo + ')' : '')], c;
+    lines.push(outcome(res) + ' ' + res.colors[0] + '\u2013' + res.colors[1] + (res.ruler ? ' ' + margin(res.ruler) : ''));
+    if (res.counts) {
+      lines.push('');
+      for (c = 0; c < L.NCOL; c++) lines.push(times(GOLD_DOT, res.counts[0][c]) + times(WHITE_DOT, res.counts[1][c]) + ' ' + COLOR_WORD[c] + (res.ruler && res.ruler.c === c ? ' ' + RULER_MARK : ''));
+    }
+    if (link) lines.push('', link);
+    return lines.join('\n');
+  }
+  function shareSpoken(date, res, tryNo) {                             // the same, for a screen reader, which would read the circles out one by one
+    var out = 'Lacuna daily, ' + dailyLabel(date) + (tryNo > 1 ? ', try ' + tryNo : '') + '. ' + outcome(res) + ', ' + res.colors[0] + ' colors to ' + res.colors[1];
+    out += (res.ruler ? ', ' + margin(res.ruler).replace(' mm', ' millimetres') : '') + '.';
+    if (res.counts) for (var c = 0; c < L.NCOL; c++) out += ' ' + COLOR_WORD[c] + ', ' + res.counts[0][c] + ' to ' + res.counts[1][c] + (res.ruler && res.ruler.c === c ? ', settled by the ruler' : '') + '.';
+    return out;
+  }
+  // Puts text on the clipboard: resolves to whether it did. The old way is tried first, since it answers at once and
+  // also works where a page inside a frame may not use the clipboard directly; then the new way.
+  function copyText(text) {
+    var ta = el('textarea'), was = document.activeElement, ok = false;
+    ta.value = text; ta.readOnly = true; ta.tabIndex = -1; ta.setAttribute('aria-hidden', 'true');
+    ta.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';
+    document.body.appendChild(ta);
+    try { ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length); ok = !!document.execCommand && document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    try { if (was && was.focus) was.focus({ preventScroll: true }); } catch (e2) { /* nothing to go back to */ }
+    if (ok) return Promise.resolve(true);
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; }); } catch (e3) { /* not allowed here */ }
+    return Promise.resolve(false);
+  }
+  var shareCtx = null;                                                // what the sheet is showing: { date, text }
+  // copyNow: the player pressed Share, so the text goes straight to the clipboard and the sheet says so
+  function openShare(date, res, tryNo, copyNow) {
+    var text = shareText(date, res, tryNo, linkFor(location, !!document.querySelector('link[rel="manifest"]'))), box = $('shareText'), m = $('shareMenu');
+    shareCtx = { date: date, text: text };
+    box.textContent = text; box.setAttribute('aria-label', shareSpoken(date, res, tryNo));
+    // the device's own share sheet, where there is one and this page may use it
+    var can = typeof navigator.share === 'function';
+    try { if (can && typeof navigator.canShare === 'function' && !navigator.canShare({ text: text })) can = false; } catch (e) { can = false; }
+    $('shareSend').hidden = !can;
+    $('shareSay').textContent = '';
+    m.textContent = '';
+    m.appendChild(menuItem(3, 'Play again', 'same pond', function () { startGame('ai', { daily: date }); }));
+    openSheet('share');
+    if (copyNow) copyShare();
+  }
+  function copyShare(lead) {
+    var ctx = shareCtx; if (!ctx) return;
+    copyText(ctx.text).then(function (ok) {
+      if (shareCtx !== ctx) return;
+      var say = $('shareSay');
+      say.textContent = (lead || '') + (ok ? 'Copied. Paste it wherever you like.' : 'This page can\u2019t copy here. Select the text above and copy it.');
+      if (say.scrollIntoView) say.scrollIntoView({ block: 'nearest' });       // on a short screen it sits below the text
+      if (!ok) try { var sel = window.getSelection(), r = document.createRange(); r.selectNodeContents($('shareText')); sel.removeAllRanges(); sel.addRange(r); } catch (e) { /* they can still select it by hand */ }
+    });
+  }
+  function sendShare() {
+    var ctx = shareCtx; if (!ctx) return;
+    // put away without sending: nothing to say. Not allowed here: take the button away and copy instead
+    var failed = function (e) { if (e && e.name === 'AbortError') return; $('shareSend').hidden = true; copyShare('Sending isn\u2019t available here. '); };
+    try { navigator.share({ text: ctx.text }).then(function () { if (shareCtx === ctx) $('shareSay').textContent = ''; }, failed); } catch (e) { failed(e); }
+  }
+  function shareNow() { if (G && G.daily && G.result) openShare(G.daily, G.result, G.try, true); }
+
   function toTitle() {
     if (G) G.token++;
     screen = 'title'; ui = freshUI();
@@ -1320,9 +1426,9 @@
   function toggleHurry() { hurry = !hurry; sfx.tap(); syncClock(); refreshSeats(); }
 
   // One pawn at a time: light the water nearest to it, draw a line to each flower it is closest to, send those to its
-  // side, clear them off the pond. Flowers too close to call wait for the ruler. The order is the one with the most
-  // suspense (countPlan in logic.js): the flower that wins the game as late as the tally allows, by the ruler if a
-  // close one can be it, and before that the turns with least riding on them first.
+  // side, clear them off the pond. Flowers too close to call wait for the ruler, which comes out once every pawn has
+  // had its turn. The order is the one with the most suspense (countPlan in logic.js): the flower that wins the game
+  // as late as that allows, the ruler's call where a close one can be it, and before it whatever has least riding on it.
   function runCount() {
     var tok = G.token, st = G.state;
     ui = freshUI(); ui.lock = true; hurry = false;
@@ -1396,7 +1502,8 @@
       await wait(650); if (!alive()) return;
       fx.final = true; ui.lock = false; G.before = null; persist(); sfx.win();
       var sc = L.score(st);
-      if (G.daily) recordDaily(G.daily, sc);
+      // what it came down to: kept with the day's result, and what Share hands over
+      if (G.daily) { G.result = resultOf(L.verdict(st, results, plan)); recordDaily(G.daily, G.result, G.try); }
       if (sc.winner >= 0) {
         C.flash = { p: sc.winner, t0: now() };
         st.pawns.forEach(function (pn, n) { if (pn.p === sc.winner) fx.ripples.push({ x: pn.x, y: pn.y, t0: now() + n * 80, color: METAL[sc.winner] }); });
@@ -1540,7 +1647,10 @@
     if (live && saved.daily !== date) m.appendChild(menuItem(4, 'Continue', saved.daily ? 'daily game' : saved.mode === 'ai' ? 'one player' : 'two players', function () { startGame(null, null, saved); }));
     m.appendChild(menuItem(0, 'Two players', null, function () { startGame('2p', {}); }));
     m.appendChild(menuItem(1, 'One player', SKILLS[prefs.skill - 1][0].toLowerCase(), function () { startGame('ai', {}); }));
-    m.appendChild(menuItem(3, 'Daily game', live && saved.daily === date ? 'continue' : rec ? (rec.won ? 'won ' : 'lost ') + rec.colors[0] + '\u2013' + rec.colors[1] : dailyLabel(date), startDaily));
+    // the daily game: carried on if it was left unfinished; once played, its row opens the result, to share or to play again
+    var mid = live && saved.daily === date;
+    m.appendChild(menuItem(3, 'Daily game', mid ? 'continue' : rec ? outcome(rec).toLowerCase() + ' ' + rec.colors[0] + '\u2013' + rec.colors[1] : dailyLabel(date),
+      rec && !mid ? function () { openShare(date, rec, rec.try || 1, false); } : startDaily));
     // the two that are not games sit side by side underneath, to leave the pool to the rest
     var more = el('li', 'more');
     [['How to play', 'how'], ['Settings', 'settings']].forEach(function (it) {
@@ -1567,7 +1677,7 @@
     m.appendChild(menuItem(0, 'Start over', G.daily ? 'same pond' : 'new scatter', function () { startGame(G.mode, G.daily ? { daily: G.daily } : { skill: G.skill, start: G.state.start }); }));
     m.appendChild(menuItem(6, 'Leave this game', null, function () { persist(); toTitle(); }));
   }
-  var SHEETS = ['how', 'pause', 'settings'];
+  var SHEETS = ['how', 'pause', 'settings', 'share'];
   function sheetOpen() { return SHEETS.some(function (id) { return !$(id).hidden; }); }
   function openSheet(id) {
     if (id === 'pause') buildPauseMenu();
@@ -1623,6 +1733,8 @@
     press('segFirst', prefs.first); press('segPace', prefs.pace); press('segSound', prefs.sound);
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', closeSheets); });
+  $('shareCopy').addEventListener('click', function () { audioUnlock(); sfx.tap(); copyShare(); });
+  $('shareSend').addEventListener('click', function () { audioUnlock(); sfx.tap(); sendShare(); });
   menuBtn.addEventListener('click', function () { audioUnlock(); openSheet('pause'); });
 
   function buildStatics() {
@@ -1711,7 +1823,7 @@
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
     logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, commit: commitMove,
-    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, color: dailyColor, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
+    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, color: dailyColor, text: shareText, linkFor: linkFor, open: openShare, tryOf: dailyTryOf, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
     matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; },
     offerScreen: function (c) { var q = offerSpot(c); return { x: matX(q.x), y: matY(q.y), size: q.size * LO.k }; }, pour: pour
   };

@@ -127,8 +127,9 @@ async def main():
         rec2 = again['record']
         check('played again it is the same pond, and the first result stays the one on record (played %d times)' % rec2['plays'], rec2['plays'] == 2 and rec2['won'] == rec['won'] and rec2['colors'] == rec['colors'] and again['pawns'] != r1['pawns'], rec2)
         btns = await p1.evaluate("() => [...document.querySelectorAll('#seat0 .acts button')].map(b => b.textContent)")
-        await p1.evaluate(CLICK, ['#seat0 .acts', 'Play again']); await p1.wait_for_timeout(200); g2 = await p1.evaluate(GAME)
-        check('Play again after a daily game starts that day\u2019s pond over', btns == ['Play again', 'Menu'] and g2['daily'] == you_first and g2['flowers'] == (a['flowers'] if you_first == A_DAY else c['flowers']) and g2['phase'] == 'bonus', (btns, g2['daily'], g2['phase']))
+        await p1.evaluate(CLICK, ['#seat0 .acts', 'Share']); await p1.wait_for_timeout(200)
+        await p1.evaluate(CLICK, ['#shareMenu', 'Play again']); await p1.wait_for_timeout(200); g2 = await p1.evaluate(GAME)
+        check('a daily game ends on Share, and Play again on the sheet it opens starts that day\u2019s pond over', btns == ['Share', 'Menu'] and g2['daily'] == you_first and g2['flowers'] == (a['flowers'] if you_first == A_DAY else c['flowers']) and g2['phase'] == 'bonus', (btns, g2['daily'], g2['phase']))
 
         print('left unfinished')
         half = await p1.evaluate(PLAY, {'seed': 5, 'color': 1, 'stopAt': 6})

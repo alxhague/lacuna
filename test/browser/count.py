@@ -6,9 +6,9 @@ ARGS = sys.argv[1:] + [None] * 8      # width height pixel-ratio mode(2p|ai) scr
 W, H, DPR, MODE = int(ARGS[0] or 890), int(ARGS[1] or 626), float(ARGS[2] or 2), ARGS[3] or '2p'
 PREFIX = ARGS[4] or str(SHOTS / 'count_')
 WANT_CLOSE = int(ARGS[5] or 2)      # how many close calls the game should have (0: none)
-FLAGS = sys.argv[7:]      # any of: hurry tie fast reduce rulerwin surewin afterwin
+FLAGS = sys.argv[7:]      # any of: hurry tie fast reduce rulerwin plainwin afterwin
 HURRY = 'hurry' in FLAGS; TIE = 'tie' in FLAGS; FAST = 'fast' in FLAGS; REDUCE = 'reduce' in FLAGS
-FINISH = 'ruler' if 'rulerwin' in FLAGS else 'sure' if 'surewin' in FLAGS else 'after' if 'afterwin' in FLAGS else ''      # the kind of ending to look for
+FINISH = 'ruler' if 'rulerwin' in FLAGS else 'plain' if 'plainwin' in FLAGS else 'after' if 'afterwin' in FLAGS else ''      # the kind of ending to look for
 SETUP = """(cfg) => { const L = __lacuna.logic; let tries = 0, info = null;
   while (tries++ < 600) { __lacuna.start(cfg.mode, { start: tries % 2 }); const g = __lacuna.game.state; L.takeBonus(g, L.chooseBonus(g, Math.random));
     while (g.phase === 'place') { const m = L.chooseMove(g, 1, Math.random); L.place(g, m.i, m.j, m.t); }
@@ -17,10 +17,10 @@ SETUP = """(cfg) => { const L = __lacuna.logic; let tries = 0, info = null;
       const r0 = pre[0], f = g.flowers[r0.flower]; [[r0.pawn, r0.d], [r0.rivalPawn, r0.rivalD]].forEach(([k, dist]) => { const pw = g.pawns[k], q = 16.934999 / dist; pw.x = f.x + (pw.x - f.x) * q; pw.y = f.y + (pw.y - f.y) * q; }); }
     const copy = JSON.parse(JSON.stringify(g)), res = L.resolveAll(copy), gaps = res.filter(r => isFinite(r.rivalD)).map(r => r.rivalD - r.d).sort((a, b) => a - b);
     const close = gaps.filter(x => x < 6).length, plan = L.countPlan(copy, res, { closeMm: 6, closeMax: 3 }), endsOnRuler = !!plan.acts[plan.acts.length - 1].ruler;
-    // the ending asked for: won by the ruler at the very end; won by a plain flower at the very end with the ruler out before it; or won with flowers still to come
+    // the ending asked for: won by the ruler's very last call; won by a pawn's last flower with the ruler still to come; or won by a ruler's call with more calls after it
     if (cfg.finish === 'ruler' && !(plan.rulerFinish && !plan.after)) continue;
-    if (cfg.finish === 'sure' && !(!plan.rulerFinish && !plan.after && plan.ruler.length && !endsOnRuler)) continue;
-    if (cfg.finish === 'after' && !(plan.after >= 2)) continue;
+    if (cfg.finish === 'plain' && !(!plan.rulerFinish && plan.ruler.length >= 2 && plan.after === plan.ruler.length && endsOnRuler)) continue;
+    if (cfg.finish === 'after' && !(plan.rulerFinish && plan.after >= 1)) continue;
     if (cfg.want === 0 ? close === 0 : close >= cfg.want) { info = { left: res.length, close, gaps: gaps.slice(0, 4).map(x => +x.toFixed(2)), perPawn: g.pawns.map((p, i) => res.filter(r => r.pawn === i).length), sc: L.score(copy), owners: copy.flowers.map(f => f.owner) }; break; } }
   __lacuna.resetView(false); __lacuna.refresh(); return info; }"""
 PEEK = """() => { const c = __lacuna.count, v = __lacuna.view.fl; if (!c) return null; return { done: c.done, final: __lacuna.fx.final, pawn: c.active ? c.active.pawn : -1, links: c.active ? c.active.links.filter(l => !l.maybe).length : 0, maybes: c.active ? c.active.links.filter(l => l.maybe).length : 0, gone: c.active ? c.active.links.filter(l => l.gone).length : 0, out: c.active ? !!c.active.out : false,
@@ -85,9 +85,9 @@ async def main():
               len(duel_log) == len(plan['ruler']) and min(3, info['close']) <= len(duel_log) <= min(3, info['close']) + (1 if plan['rulerFinish'] else 0) and all(e['gap'] < 6 for e in round_log if e['round'] == 0) and [e['duel'] for e in round_log if e['round'] == 0] == plan['ruler'], round_log)
         if duel_log:
             acts_log = [('ruler' if 'ruler' in e else e['pawn']) for e in end['log'] if 'ruler' in e or 'took' in e]; acts_plan = [('ruler' if 'ruler' in a else a['pawn']) for a in plan['acts']]
-            check('the ruler comes out once, where the order puts it (after %d of the 12 turns)' % acts_plan.index('ruler'), acts_log == acts_plan and first_duel_at is not None and said_ruler, (acts_log, acts_plan))
+            check('the ruler comes out once, last of all: after it no pawn takes another turn', acts_log == acts_plan and acts_plan.index('ruler') == len(acts_plan) - 1 == 12 and first_duel_at is not None and sum(1 for x in says if 'Out comes the ruler.' in x) == 1, (acts_log, acts_plan, first_duel_at, [x for x in says if 'ruler' in x]))
             before = set(acts_plan[:acts_plan.index('ruler')]); flags = sum(1 for pr in end['pairs'] for k in pr if k in before)
-            check('each close flower is flagged at the pawns in the running that come before the ruler (%d flags for %d flowers)' % (sum(e['held'] for e in pawn_log), len(duel_log)), sum(e['held'] for e in pawn_log) == flags and (maybe_seen >= 1 or flags == 0), (flags, [e['held'] for e in pawn_log]))
+            check('each close flower is flagged at both pawns in the running for it, on their turns (%d flags for %d flowers)' % (sum(e['held'] for e in pawn_log), len(duel_log)), sum(e['held'] for e in pawn_log) == flags == 2 * len(duel_log) and maybe_seen >= 1, (flags, [e['held'] for e in pawn_log]))
             check('the glass and its readings found a clear spot each time (costs %s)' % [round(c, 1) if c is not None else None for c in costs], all(c is not None and c < 300 for c in costs), costs)
         if TIE: check('an exact tie is played out: dead level first, then the next-closest pawns decide (%d tied round, then %s by %.1f mm)' % (len(tied_log), ['gold', 'silver'][duel_log[-1]['owner']] if duel_log else '?', duel_log[-1]['gap'] if duel_log else -1),
                       len(tied_log) >= 1 and any(x.startswith('Dead level, at 16.93 mm each.') for x in says) and 'The next-closest pawns decide it.' in says and any(e['duel'] == tied_log[0]['duel'] and e['round'] == tied_log[0]['round'] + 1 for e in round_log), (tied_log, says[-8:]))
@@ -105,6 +105,10 @@ async def main():
                       not wins_log and (last['forGame'] or last['oneGame'] == plan['winner']) and any(x in says for x in ['Too close to call. This one decides the game.', 'Too close to call. If %s is closer, %s wins the game.' % (winner, winner)]), (last, says[-6:]))
             else:
                 check('a plain flower wins it, announced a breath before it leaves the pond', len(wins_log) == 1 and wins_log[0]['wins'] == plan['decider'] and says.count('This one wins the game for %s.' % winner) == 1, (wins_log, says[-6:]))
+                if plan['ruler']:
+                    tail = says[says.index('This one wins the game for %s.' % winner) + 1:]; calls = [e for e in round_log if e['round'] == 0]
+                    check('the ruler still comes out afterwards, and none of its prompts puts the game on a call (%d calls, the last for %s)' % (len(calls), 'a color' if calls[-1]['forColor'] or calls[-1]['oneColor'] >= 0 else 'nothing'),
+                          any('Out comes the ruler.' in x for x in tail) and not any('the game' in x for x in tail if x.startswith('Too close')) and all(not e['forGame'] and e['oneGame'] < 0 for e in calls), tail)
             if not plan['after']:
                 check('nothing follows it but the result', says[-1].startswith(winner + ' wins, ') and (says[-2] == 'This one wins the game for %s.' % winner or ' is closer, by ' in says[-2] or 'to spare' in says[-2] or says[-2].startswith('Dead level') or 'next-closest' in says[-2]), says[-3:])
         check('every flower went to the side the rules give it', end['sides'] == info['owners'] and sum(end['trays']) == 49, end['trays'])

@@ -299,17 +299,21 @@
 
   // ---- the order of the count ---------------------------------------------------------------
   // The count can take the pawns in any order and come out the same. This picks the order with the most suspense.
-  // In order of importance:
-  //   1. the flower that wins the game is scored as late as the final tally allows: last of all, where it can be;
-  //   2. that flower is one the ruler has to settle, if a close one can be it;
-  //   3. the ruler comes out as late as it can;
-  //   4. before that, more rides on each flower the later it is scored: flowers in colors already settled go first,
-  //      then flowers in colors still open, then the ones that settle a color, the winner's after the loser's.
+  // The ruler always comes last: once it is out, no pawn goes back to picking up flowers. Within that, in order of
+  // importance:
+  //   1. the flower that wins the game is scored as late as it can be: the ruler's last call where a close one can be
+  //      it, otherwise the latest of the ruler's calls or, failing that, of the pawns' flowers that the tally allows;
+  //   2. more rides on each flower the later it is scored. Among the pawns' flowers, those in colors already settled
+  //      go first, then those in colors still open, then the ones that settle a color, the winner's after the
+  //      loser's. The ruler's calls run the same way, from the ones nothing hangs on to the one most hangs on, and
+  //      among equals the tightest call is kept for last.
   // results: what resolveAll returned. opts.closeMm: two rival pawns nearer than this to being level on a flower make
-  // it one for the ruler; opts.closeMax: at most this many get it, the tightest (one more if that one wins the game).
+  // it one for the ruler; opts.closeMax: at most this many get it, the tightest (one more if that lets a ruler's call
+  // win the game).
   // Returns { acts, ruler, decider, rulerFinish, after, winner }. acts, in order, are { pawn, flowers } for a pawn's
-  // turn, with the flowers it is plainly closest to in the order to score them, and { ruler: flowers } for the ruler.
-  // decider is the flower that wins the game (-1: nobody wins), after the number of flowers scored once it has.
+  // turn, with the flowers it is plainly closest to in the order to score them, and last { ruler: flowers } if there
+  // are any for the ruler. decider is the flower that wins the game (-1: nobody wins), after the number of flowers
+  // scored once it has.
   function countPlan(state, results, opts) {
     opts = opts || {};
     var closeMm = opts.closeMm == null ? 6 : opts.closeMm, closeMax = opts.closeMax == null ? 3 : opts.closeMax;
@@ -325,8 +329,8 @@
     var close = res.filter(function (r) { return r.rivalPawn >= 0 && isFinite(r.rivalD) && r.rivalD - r.d < closeMm; })
       .sort(function (a, b) { return (a.rivalD - a.d) - (b.rivalD - b.d); });
 
-    // The best order when these flowers are the ruler's. Every order of the pawns' turns is weighed, with the ruler
-    // coming out once, between any two of them or at the end.
+    // The best order when these flowers are the ruler's. Every order of the pawns' turns is weighed; the ruler comes
+    // out once they have all been taken.
     function build(ruler) {
       var inRuler = {}, groups = [], acts = [], empty = [], a, i, mask, b, s;
       ruler.forEach(function (r) { inRuler[r.flower] = true; });
@@ -417,11 +421,11 @@
         s = mask * B + b; v = val[s]; if (v === -Infinity) continue;
         off = done[mask] + (b ? ruler.length : 0);
         for (a = 0; a <= m; a++) {
-          if (a < m ? (mask & (1 << a)) !== 0 : (B === 1 || b === 1)) continue;
+          if (a < m ? (mask & (1 << a)) !== 0 : (B === 1 || b === 1 || mask !== FULL)) continue;      // the ruler only after every pawn
           for (i = 0; i < W2; i++) have[i] = cnt[mask * W2 + i] + (b ? blockDelta[i] : 0);
           decAt = 0;
-          g = a < m ? play(acts[a].list, off, false) : play(ruler, off, true) + off * 1e5;
-          if (decAt) g += decAt * 1e8 + (decRuler ? 5e7 : 0);
+          g = a < m ? play(acts[a].list, off, false) : play(ruler, off, true);
+          if (decAt) g += decAt * 1e8;
           ns = a < m ? (mask | (1 << a)) * B + b : s + 1;
           if (v + g > val[ns]) { val[ns] = v + g; par[ns] = a; }
         }
@@ -442,15 +446,39 @@
       return out;
     }
 
-    var top = close.slice(0, closeMax), plan = build(top), alt, x;
-    // A close flower beyond those gets the ruler as well if that lets the ruler settle the game without more flowers
-    // left over afterwards. (x, not k: build has k for its own loops.)
+    var top = close.slice(0, closeMax), plan = build(top), best = null, alt, x;
+    // If a pawn's flower wins the game, the ruler's calls after it settle nothing. So one close flower beyond the
+    // tightest gets the ruler as well where that leaves the game for the ruler to settle, with no more flowers scored
+    // after the winning one than before: whichever such flower leaves the fewest, and of those the tightest call.
+    // (x, not k: build has k for its own loops.)
     if (W >= 0 && !plan.rulerFinish) for (x = closeMax; x < close.length; x++) {
       if (close[x].owner !== W) continue;
       alt = build(top.concat([close[x]]));
-      if (alt.rulerFinish && alt.after <= plan.after) { plan = alt; break; }
+      if (alt.rulerFinish && alt.after <= plan.after && (!best || alt.after < best.after)) best = alt;
+      if (best && !best.after) break;
     }
-    return plan;
+    return best || plan;
+  }
+
+  // ---- what a finished game came down to ------------------------------------------------------
+  // For a game that has been counted: who won, how many colors and how many flowers of each color either side holds,
+  // and whether a measurement settled it. results and plan are what resolveAll and countPlan returned for it.
+  // ruler is set when the whole game hung on one close call: a flower the ruler was brought out for (plan.ruler)
+  // that is the winner's fourth of its color, in a game won four colors to three, so that had the other pawn been
+  // the closer the color would have changed hands and the game with it. mm is how much closer the winner's pawn was;
+  // tie marks a dead heat settled by the next-closest pawns. Where more than one flower answers to that it is the one
+  // the count ended on, and failing that the tightest.
+  function verdict(state, results, plan) {
+    var sc = score(state), w = sc.winner, need = Math.floor(PER / 2) + 1, needC = Math.floor(NCOL / 2) + 1, best = null, shown = {};
+    ((plan && plan.ruler) || []).forEach(function (i) { shown[i] = true; });
+    if (w >= 0) (results || []).forEach(function (r) {
+      if (!shown[r.flower] || r.owner !== w || r.rivalPawn < 0 || !isFinite(r.rivalD)) return;
+      if (sc.counts[w][r.c] !== need || sc.counts[1 - w][r.c] + 1 < need) return;              // the color turned on it
+      if (sc.colorsWon[w] !== needC || sc.colorsWon[1 - w] + 1 < needC) return;                 // and the game on the color
+      var it = { flower: r.flower, c: r.c, mm: Math.max(0, r.rivalD - r.d), tie: r.rivalD - r.d <= 1e-9 };
+      if (!best || (best.flower !== plan.decider && (it.flower === plan.decider || it.mm < best.mm))) best = it;
+    });
+    return { winner: w, colors: sc.colorsWon.slice(), counts: [sc.counts[0].slice(), sc.counts[1].slice()], ruler: best };
   }
 
   // ---- a plain computer player ---------------------------------------------------------------
@@ -551,7 +579,7 @@
     FLOWER_R: FLOWER_R, PAWN_R: PAWN_R, SCATTER_R: SCATTER_R, NCOL: NCOL, PER: PER, NPAWN: NPAWN,
     setShapes: setShapes, mulberry32: mulberry32, distPointSeg: distPointSeg,
     scatter: scatter, newGame: newGame, lineCheck: lineCheck, pawnSpans: pawnSpans, snapToSpans: snapToSpans,
-    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll, countPlan: countPlan,
+    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll, countPlan: countPlan, verdict: verdict,
     score: score, candidates: candidates, evaluate: evaluate, chooseMove: chooseMove, chooseBonus: chooseBonus,
     applyMove: applyMove
   };

@@ -137,6 +137,14 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 .seg button{min-height:44px;padding:0 1.05em;border-radius:999px;white-space:nowrap;color:var(--cream-dim);font-size:clamp(14px,4.4vw,1em)}
 .seg button:active{background:var(--cream-faint)}
 .seg button[aria-pressed="true"]{background:var(--cream);color:#1b1206;font-weight:600}
+
+/* ---- a result to share: shown exactly as it will paste, and the one place on the page where text can be selected ---- */
+.slip{margin:.2em 0 1em;padding:15px 20px 16px;border-radius:20px;box-shadow:inset 0 0 0 1px var(--cream-faint);max-width:21em;
+  font:inherit;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;
+  -webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.sheet .row{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 .75em}
+.sheet #shareSay{min-height:1.3em}
+#share .menu{margin-top:1.3em;min-width:0;max-width:19em}
 </style>
 </head>
 <body>
@@ -172,7 +180,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <figure id="figBlocked"></figure>
 
     <h2>When all twelve pawns are down</h2>
-    <p>Every flower still on the pond goes to whoever has the closest pawn. The screen counts them pawn by pawn, and brings out a ruler for the ones too close to call. It takes the pawns in whatever order keeps the winner in doubt longest, so the flower that wins the game is the last one it can be. If the two closest pawns are exactly as far away, each side's next-closest pawn decides.</p>
+    <p>Every flower still on the pond goes to whoever has the closest pawn. The screen counts them pawn by pawn, and when every pawn has had its turn it brings out a ruler for the ones too close to call. It takes the pawns, and then the ruler’s calls, in whatever order keeps the winner in doubt longest: the call with the most riding on it is measured last. If the two closest pawns are exactly as far away, each side's next-closest pawn decides.</p>
     <figure id="figNear"></figure>
 
     <h2>Winning</h2>
@@ -183,6 +191,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <p>Where several lines pass through the same spot, tap the pawn to step through them. To aim at one pair, start on either flower and pull the pawn toward its match. The mark under a column of your flowers appears when that color is yours.</p>
     <p>Settings, on the title and in the menu, chooses how well the computer plays and who places first against it.</p>
     <p>The daily game is one pond a day, the same for everyone, against the computer on Medium. You and the computer take turns placing first, day by day, and whoever does is given the day’s flower instead of choosing one.</p>
+    <p>When a daily game ends, <i>Share</i> copies the result as a few lines of text to paste anywhere: the score, a row of circles for each color (gold for your flowers), and how close the call was if the game came down to a measurement.</p>
     <p class="note"><a id="videoLink" href="https://www.youtube.com/watch?v=t1hCGml0xXQ" target="_blank" rel="noopener">Watch the rules explainer</a></p>
     <p class="note">Game design Mark Gerrits. Art Nick Liefhebber. Pawn sculpts Lloyd3DProjects. Published by CMYK.</p>
   </div>
@@ -217,6 +226,17 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 
     <h2 id="hSound">Sound</h2>
     <div class="seg" id="segSound" role="group" aria-labelledby="hSound"></div>
+  </div>
+</div>
+
+<div class="sheet" id="share" hidden>
+  <button class="close x" data-close aria-label="Close"></button>
+  <div class="col">
+    <h1>Share your result</h1>
+    <pre class="slip" id="shareText" role="img"></pre>
+    <div class="row"><button class="go" id="shareCopy">Copy</button><button class="quiet" id="shareSend" hidden>Send to…</button></div>
+    <p class="note" id="shareSay" role="status"></p>
+    <ul class="menu" id="shareMenu"></ul>
   </div>
 </div>
 
@@ -566,17 +586,21 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 
   // ---- the order of the count ---------------------------------------------------------------
   // The count can take the pawns in any order and come out the same. This picks the order with the most suspense.
-  // In order of importance:
-  //   1. the flower that wins the game is scored as late as the final tally allows: last of all, where it can be;
-  //   2. that flower is one the ruler has to settle, if a close one can be it;
-  //   3. the ruler comes out as late as it can;
-  //   4. before that, more rides on each flower the later it is scored: flowers in colors already settled go first,
-  //      then flowers in colors still open, then the ones that settle a color, the winner's after the loser's.
+  // The ruler always comes last: once it is out, no pawn goes back to picking up flowers. Within that, in order of
+  // importance:
+  //   1. the flower that wins the game is scored as late as it can be: the ruler's last call where a close one can be
+  //      it, otherwise the latest of the ruler's calls or, failing that, of the pawns' flowers that the tally allows;
+  //   2. more rides on each flower the later it is scored. Among the pawns' flowers, those in colors already settled
+  //      go first, then those in colors still open, then the ones that settle a color, the winner's after the
+  //      loser's. The ruler's calls run the same way, from the ones nothing hangs on to the one most hangs on, and
+  //      among equals the tightest call is kept for last.
   // results: what resolveAll returned. opts.closeMm: two rival pawns nearer than this to being level on a flower make
-  // it one for the ruler; opts.closeMax: at most this many get it, the tightest (one more if that one wins the game).
+  // it one for the ruler; opts.closeMax: at most this many get it, the tightest (one more if that lets a ruler's call
+  // win the game).
   // Returns { acts, ruler, decider, rulerFinish, after, winner }. acts, in order, are { pawn, flowers } for a pawn's
-  // turn, with the flowers it is plainly closest to in the order to score them, and { ruler: flowers } for the ruler.
-  // decider is the flower that wins the game (-1: nobody wins), after the number of flowers scored once it has.
+  // turn, with the flowers it is plainly closest to in the order to score them, and last { ruler: flowers } if there
+  // are any for the ruler. decider is the flower that wins the game (-1: nobody wins), after the number of flowers
+  // scored once it has.
   function countPlan(state, results, opts) {
     opts = opts || {};
     var closeMm = opts.closeMm == null ? 6 : opts.closeMm, closeMax = opts.closeMax == null ? 3 : opts.closeMax;
@@ -592,8 +616,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     var close = res.filter(function (r) { return r.rivalPawn >= 0 && isFinite(r.rivalD) && r.rivalD - r.d < closeMm; })
       .sort(function (a, b) { return (a.rivalD - a.d) - (b.rivalD - b.d); });
 
-    // The best order when these flowers are the ruler's. Every order of the pawns' turns is weighed, with the ruler
-    // coming out once, between any two of them or at the end.
+    // The best order when these flowers are the ruler's. Every order of the pawns' turns is weighed; the ruler comes
+    // out once they have all been taken.
     function build(ruler) {
       var inRuler = {}, groups = [], acts = [], empty = [], a, i, mask, b, s;
       ruler.forEach(function (r) { inRuler[r.flower] = true; });
@@ -684,11 +708,11 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
         s = mask * B + b; v = val[s]; if (v === -Infinity) continue;
         off = done[mask] + (b ? ruler.length : 0);
         for (a = 0; a <= m; a++) {
-          if (a < m ? (mask & (1 << a)) !== 0 : (B === 1 || b === 1)) continue;
+          if (a < m ? (mask & (1 << a)) !== 0 : (B === 1 || b === 1 || mask !== FULL)) continue;      // the ruler only after every pawn
           for (i = 0; i < W2; i++) have[i] = cnt[mask * W2 + i] + (b ? blockDelta[i] : 0);
           decAt = 0;
-          g = a < m ? play(acts[a].list, off, false) : play(ruler, off, true) + off * 1e5;
-          if (decAt) g += decAt * 1e8 + (decRuler ? 5e7 : 0);
+          g = a < m ? play(acts[a].list, off, false) : play(ruler, off, true);
+          if (decAt) g += decAt * 1e8;
           ns = a < m ? (mask | (1 << a)) * B + b : s + 1;
           if (v + g > val[ns]) { val[ns] = v + g; par[ns] = a; }
         }
@@ -709,15 +733,39 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
       return out;
     }
 
-    var top = close.slice(0, closeMax), plan = build(top), alt, x;
-    // A close flower beyond those gets the ruler as well if that lets the ruler settle the game without more flowers
-    // left over afterwards. (x, not k: build has k for its own loops.)
+    var top = close.slice(0, closeMax), plan = build(top), best = null, alt, x;
+    // If a pawn's flower wins the game, the ruler's calls after it settle nothing. So one close flower beyond the
+    // tightest gets the ruler as well where that leaves the game for the ruler to settle, with no more flowers scored
+    // after the winning one than before: whichever such flower leaves the fewest, and of those the tightest call.
+    // (x, not k: build has k for its own loops.)
     if (W >= 0 && !plan.rulerFinish) for (x = closeMax; x < close.length; x++) {
       if (close[x].owner !== W) continue;
       alt = build(top.concat([close[x]]));
-      if (alt.rulerFinish && alt.after <= plan.after) { plan = alt; break; }
+      if (alt.rulerFinish && alt.after <= plan.after && (!best || alt.after < best.after)) best = alt;
+      if (best && !best.after) break;
     }
-    return plan;
+    return best || plan;
+  }
+
+  // ---- what a finished game came down to ------------------------------------------------------
+  // For a game that has been counted: who won, how many colors and how many flowers of each color either side holds,
+  // and whether a measurement settled it. results and plan are what resolveAll and countPlan returned for it.
+  // ruler is set when the whole game hung on one close call: a flower the ruler was brought out for (plan.ruler)
+  // that is the winner's fourth of its color, in a game won four colors to three, so that had the other pawn been
+  // the closer the color would have changed hands and the game with it. mm is how much closer the winner's pawn was;
+  // tie marks a dead heat settled by the next-closest pawns. Where more than one flower answers to that it is the one
+  // the count ended on, and failing that the tightest.
+  function verdict(state, results, plan) {
+    var sc = score(state), w = sc.winner, need = Math.floor(PER / 2) + 1, needC = Math.floor(NCOL / 2) + 1, best = null, shown = {};
+    ((plan && plan.ruler) || []).forEach(function (i) { shown[i] = true; });
+    if (w >= 0) (results || []).forEach(function (r) {
+      if (!shown[r.flower] || r.owner !== w || r.rivalPawn < 0 || !isFinite(r.rivalD)) return;
+      if (sc.counts[w][r.c] !== need || sc.counts[1 - w][r.c] + 1 < need) return;              // the color turned on it
+      if (sc.colorsWon[w] !== needC || sc.colorsWon[1 - w] + 1 < needC) return;                 // and the game on the color
+      var it = { flower: r.flower, c: r.c, mm: Math.max(0, r.rivalD - r.d), tie: r.rivalD - r.d <= 1e-9 };
+      if (!best || (best.flower !== plan.decider && (it.flower === plan.decider || it.mm < best.mm))) best = it;
+    });
+    return { winner: w, colors: sc.colorsWon.slice(), counts: [sc.counts[0].slice(), sc.counts[1].slice()], ruler: best };
   }
 
   // ---- a plain computer player ---------------------------------------------------------------
@@ -818,7 +866,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     FLOWER_R: FLOWER_R, PAWN_R: PAWN_R, SCATTER_R: SCATTER_R, NCOL: NCOL, PER: PER, NPAWN: NPAWN,
     setShapes: setShapes, mulberry32: mulberry32, distPointSeg: distPointSeg,
     scatter: scatter, newGame: newGame, lineCheck: lineCheck, pawnSpans: pawnSpans, snapToSpans: snapToSpans,
-    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll, countPlan: countPlan,
+    legalPairs: legalPairs, bonusFlower: bonusFlower, takeBonus: takeBonus, place: place, nearest: nearest, resolveAll: resolveAll, countPlan: countPlan, verdict: verdict,
     score: score, candidates: candidates, evaluate: evaluate, chooseMove: chooseMove, chooseBonus: chooseBonus,
     applyMove: applyMove
   };
@@ -2203,7 +2251,11 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
       } else if (st.phase === 'over') {
         var sc = L.score(st);
         text = sc.winner < 0 ? 'No one took four colors.' : NAMES[sc.winner] + ' wins, ' + sc.colorsWon[sc.winner] + ' colors to ' + sc.colorsWon[1 - sc.winner] + '.'; opt.on = true;
-        if (fx.final && (p === 0 || across())) { btns.push({ cls: 'go', label: 'Play again', fn: playAgain }); btns.push({ cls: 'quiet', label: 'Menu', fn: toTitle }); }
+        if (fx.final && (p === 0 || across())) {
+          // a daily game ends on Share; playing its pond again is on the sheet that opens, and in the menu
+          btns.push(G.daily && G.result ? { cls: 'go', label: 'Share', fn: shareNow } : { cls: 'go', label: 'Play again', fn: playAgain });
+          btns.push({ cls: 'quiet', label: 'Menu', fn: toTitle });
+        }
       }
       placeActs(p);
       setSeat(p, text, btns, opt);
@@ -2463,7 +2515,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     if (!G) return null;
     if (G.state.phase === 'over' && !(G.before && !fx.final)) return null;
     var keep = { state: G.state.phase === 'over' ? G.before : G.state, mode: G.mode, skill: G.skill };
-    if (G.daily) keep.daily = G.daily;
+    if (G.daily) { keep.daily = G.daily; keep.try = G.try; }
     return keep;
   }
   function persist() { if (!G) return; var keep = savedForm(); if (keep) store.set('lacuna.save.v1', keep); else store.del('lacuna.save.v1'); }
@@ -2478,10 +2530,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   function startGame(mode, opts, saved) {
     var start, tok = (G ? G.token : 0) + 1;
     // a game saved before there were six levels carries one of the old three
-    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok, daily: saved.daily || null };
+    if (saved) G = { state: saved.state, mode: saved.mode === 'ai' ? 'ai' : '2p', skill: saved.skill != null ? clampSkill(saved.skill) : saved.level != null ? OLD_LEVEL[saved.level] || prefs.skill : prefs.skill, token: tok, daily: saved.daily || null, try: saved.daily ? saved.try || dailyTryOf(saved.daily) : 0 };
     else if (opts.daily) {
       // the daily game: the pond and who places first come from the date, and the computer is always the same level
-      G = { state: L.newGame(dailySeed(opts.daily), dailyStart(opts.daily)), mode: 'ai', skill: DAILY_SKILL, token: tok, daily: opts.daily };
+      G = { state: L.newGame(dailySeed(opts.daily), dailyStart(opts.daily)), mode: 'ai', skill: DAILY_SKILL, token: tok, daily: opts.daily, try: dailyBegin(opts.daily) };
     } else {
       start = opts.start != null ? opts.start : whoStarts(mode, !!opts.again);
       G = { state: L.newGame((Math.random() * 4294967296) >>> 0, start), mode: mode, skill: opts.skill == null ? prefs.skill : clampSkill(opts.skill), token: tok, daily: null };
@@ -2531,20 +2583,122 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
       ui.bonus = dailyColor(G.daily); ui.lock = false; confirmBonus();
     }, DEAL_MS);
   }
-  // What the player made of each day's pond the first time through, and how often they have played it since.
-  function dailyRecord(date) { var all = store.get('lacuna.daily.v1') || {}; return all[date] || null; }
-  function recordDaily(date, sc) {
-    var all = store.get('lacuna.daily.v1') || {}, days = Object.keys(all).sort(), sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
-    if (!all[date]) all[date] = { won: sc.winner === 0, colors: [sc.colorsWon[0], sc.colorsWon[1]], flowers: [sum(sc.counts[0]), sum(sc.counts[1])], plays: 0 };
-    all[date].plays++;
+  // What the player made of each day's pond. Kept for a day: starts, the times its pond has been begun afresh; plays,
+  // the games finished on it; and the result of the first of those, with try saying which start that game was:
+  // won, colors [the player's, the computer's], flowers likewise, counts (the flowers of each color either side holds)
+  // and ruler ({ c, mm, tie }) where the game came down to a measurement. Results kept before counts and ruler were
+  // have neither.
+  var DAILY_KEY = 'lacuna.daily.v1';
+  function dailyStore(all) {
+    var days = Object.keys(all).sort();
     while (days.length > 40) delete all[days.shift()];                 // keep six weeks or so
-    store.set('lacuna.daily.v1', all);
+    store.set(DAILY_KEY, all);
+  }
+  function dailyRecord(date) { var e = (store.get(DAILY_KEY) || {})[date]; return e && e.won != null ? e : null; }      // null until a game on it is finished
+  function dailyBegin(date) {                                         // a fresh start on that day's pond: which try it is
+    var all = store.get(DAILY_KEY) || {}, e = all[date] || (all[date] = {});
+    e.starts = Math.max(e.starts || 0, e.plays || 0) + 1;
+    dailyStore(all); return e.starts;
+  }
+  function dailyTryOf(date) {                                         // for a game begun before tries were counted
+    var e = (store.get(DAILY_KEY) || {})[date] || {};
+    return Math.max(1, e.starts || 0, (e.plays || 0) + 1);
+  }
+  // A verdict (logic.js) as the page keeps and shares it: from the player's side of the table.
+  function resultOf(v) {
+    var sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+    var res = { won: v.winner === 0, colors: [v.colors[0], v.colors[1]], flowers: [sum(v.counts[0]), sum(v.counts[1])], counts: [v.counts[0].slice(), v.counts[1].slice()] };
+    if (v.ruler) res.ruler = { c: v.ruler.c, mm: +v.ruler.mm.toFixed(3), tie: !!v.ruler.tie };
+    if (v.winner < 0) res.drawn = true;                              // nobody on four colors: flowers left dead level between the sides
+    return res;
+  }
+  function outcome(res) { return res.drawn ? 'Drew' : res.won ? 'Won' : 'Lost'; }
+  function recordDaily(date, res, tryNo) {
+    var all = store.get(DAILY_KEY) || {}, e = all[date] || (all[date] = {}), k;
+    if (e.won == null) { for (k in res) e[k] = res[k]; e.try = tryNo || 1; }      // the first result is the one on record
+    e.plays = (e.plays || 0) + 1; e.starts = Math.max(e.starts || 0, e.plays);
+    dailyStore(all);
   }
   function startDaily() {
     var date = today(), saved = store.get('lacuna.save.v1');
     if (saved && saved.daily === date && saved.state && saved.state.v === 1 && saved.state.phase !== 'over') startGame(null, null, saved);      // today's, left unfinished: carry on
     else startGame('ai', { daily: date });
   }
+  // ------------------------------------------------------------------ sharing a result
+  // A daily game's result as a few lines of text to paste anywhere: the day, the score with the measurement that
+  // settled it where one did, and a row for each color in the order of the trays, a gold circle for every flower the
+  // player holds and a white one for each of the computer's. A ruler marks the color the game turned on.
+  var GOLD_DOT = '\uD83D\uDFE1', WHITE_DOT = '\u26AA', RULER_MARK = '\uD83D\uDCCF';
+  function times(str, n) { var out = ''; while (n-- > 0) out += str; return out; }
+  // how a measurement settled it, in the words the count used: "by a hair" under a twentieth of a millimetre
+  function margin(ru) { return ru.tie ? 'on a tie-break' : ru.mm < 0.05 ? 'by a hair' : 'by ' + ru.mm.toFixed(1) + ' mm'; }
+  // The address to put under a result: this page's own, where it is the hosted page (the one with a web app manifest)
+  // and not a copy of the file opened somewhere else.
+  function linkFor(loc, hosted) { return hosted && loc.protocol === 'https:' ? loc.origin + loc.pathname.replace(/index\.html$/, '') : ''; }
+  function shareText(date, res, tryNo, link) {
+    var lines = ['Lacuna daily, ' + dailyLabel(date) + (tryNo > 1 ? ' (try ' + tryNo + ')' : '')], c;
+    lines.push(outcome(res) + ' ' + res.colors[0] + '\u2013' + res.colors[1] + (res.ruler ? ' ' + margin(res.ruler) : ''));
+    if (res.counts) {
+      lines.push('');
+      for (c = 0; c < L.NCOL; c++) lines.push(times(GOLD_DOT, res.counts[0][c]) + times(WHITE_DOT, res.counts[1][c]) + ' ' + COLOR_WORD[c] + (res.ruler && res.ruler.c === c ? ' ' + RULER_MARK : ''));
+    }
+    if (link) lines.push('', link);
+    return lines.join('\n');
+  }
+  function shareSpoken(date, res, tryNo) {                             // the same, for a screen reader, which would read the circles out one by one
+    var out = 'Lacuna daily, ' + dailyLabel(date) + (tryNo > 1 ? ', try ' + tryNo : '') + '. ' + outcome(res) + ', ' + res.colors[0] + ' colors to ' + res.colors[1];
+    out += (res.ruler ? ', ' + margin(res.ruler).replace(' mm', ' millimetres') : '') + '.';
+    if (res.counts) for (var c = 0; c < L.NCOL; c++) out += ' ' + COLOR_WORD[c] + ', ' + res.counts[0][c] + ' to ' + res.counts[1][c] + (res.ruler && res.ruler.c === c ? ', settled by the ruler' : '') + '.';
+    return out;
+  }
+  // Puts text on the clipboard: resolves to whether it did. The old way is tried first, since it answers at once and
+  // also works where a page inside a frame may not use the clipboard directly; then the new way.
+  function copyText(text) {
+    var ta = el('textarea'), was = document.activeElement, ok = false;
+    ta.value = text; ta.readOnly = true; ta.tabIndex = -1; ta.setAttribute('aria-hidden', 'true');
+    ta.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';
+    document.body.appendChild(ta);
+    try { ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length); ok = !!document.execCommand && document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    try { if (was && was.focus) was.focus({ preventScroll: true }); } catch (e2) { /* nothing to go back to */ }
+    if (ok) return Promise.resolve(true);
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; }); } catch (e3) { /* not allowed here */ }
+    return Promise.resolve(false);
+  }
+  var shareCtx = null;                                                // what the sheet is showing: { date, text }
+  // copyNow: the player pressed Share, so the text goes straight to the clipboard and the sheet says so
+  function openShare(date, res, tryNo, copyNow) {
+    var text = shareText(date, res, tryNo, linkFor(location, !!document.querySelector('link[rel="manifest"]'))), box = $('shareText'), m = $('shareMenu');
+    shareCtx = { date: date, text: text };
+    box.textContent = text; box.setAttribute('aria-label', shareSpoken(date, res, tryNo));
+    // the device's own share sheet, where there is one and this page may use it
+    var can = typeof navigator.share === 'function';
+    try { if (can && typeof navigator.canShare === 'function' && !navigator.canShare({ text: text })) can = false; } catch (e) { can = false; }
+    $('shareSend').hidden = !can;
+    $('shareSay').textContent = '';
+    m.textContent = '';
+    m.appendChild(menuItem(3, 'Play again', 'same pond', function () { startGame('ai', { daily: date }); }));
+    openSheet('share');
+    if (copyNow) copyShare();
+  }
+  function copyShare(lead) {
+    var ctx = shareCtx; if (!ctx) return;
+    copyText(ctx.text).then(function (ok) {
+      if (shareCtx !== ctx) return;
+      var say = $('shareSay');
+      say.textContent = (lead || '') + (ok ? 'Copied. Paste it wherever you like.' : 'This page can\u2019t copy here. Select the text above and copy it.');
+      if (say.scrollIntoView) say.scrollIntoView({ block: 'nearest' });       // on a short screen it sits below the text
+      if (!ok) try { var sel = window.getSelection(), r = document.createRange(); r.selectNodeContents($('shareText')); sel.removeAllRanges(); sel.addRange(r); } catch (e) { /* they can still select it by hand */ }
+    });
+  }
+  function sendShare() {
+    var ctx = shareCtx; if (!ctx) return;
+    // put away without sending: nothing to say. Not allowed here: take the button away and copy instead
+    var failed = function (e) { if (e && e.name === 'AbortError') return; $('shareSend').hidden = true; copyShare('Sending isn\u2019t available here. '); };
+    try { navigator.share({ text: ctx.text }).then(function () { if (shareCtx === ctx) $('shareSay').textContent = ''; }, failed); } catch (e) { failed(e); }
+  }
+  function shareNow() { if (G && G.daily && G.result) openShare(G.daily, G.result, G.try, true); }
+
   function toTitle() {
     if (G) G.token++;
     screen = 'title'; ui = freshUI();
@@ -2654,9 +2808,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
   function toggleHurry() { hurry = !hurry; sfx.tap(); syncClock(); refreshSeats(); }
 
   // One pawn at a time: light the water nearest to it, draw a line to each flower it is closest to, send those to its
-  // side, clear them off the pond. Flowers too close to call wait for the ruler. The order is the one with the most
-  // suspense (countPlan in logic.js): the flower that wins the game as late as the tally allows, by the ruler if a
-  // close one can be it, and before that the turns with least riding on them first.
+  // side, clear them off the pond. Flowers too close to call wait for the ruler, which comes out once every pawn has
+  // had its turn. The order is the one with the most suspense (countPlan in logic.js): the flower that wins the game
+  // as late as that allows, the ruler's call where a close one can be it, and before it whatever has least riding on it.
   function runCount() {
     var tok = G.token, st = G.state;
     ui = freshUI(); ui.lock = true; hurry = false;
@@ -2730,7 +2884,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
       await wait(650); if (!alive()) return;
       fx.final = true; ui.lock = false; G.before = null; persist(); sfx.win();
       var sc = L.score(st);
-      if (G.daily) recordDaily(G.daily, sc);
+      // what it came down to: kept with the day's result, and what Share hands over
+      if (G.daily) { G.result = resultOf(L.verdict(st, results, plan)); recordDaily(G.daily, G.result, G.try); }
       if (sc.winner >= 0) {
         C.flash = { p: sc.winner, t0: now() };
         st.pawns.forEach(function (pn, n) { if (pn.p === sc.winner) fx.ripples.push({ x: pn.x, y: pn.y, t0: now() + n * 80, color: METAL[sc.winner] }); });
@@ -2874,7 +3029,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     if (live && saved.daily !== date) m.appendChild(menuItem(4, 'Continue', saved.daily ? 'daily game' : saved.mode === 'ai' ? 'one player' : 'two players', function () { startGame(null, null, saved); }));
     m.appendChild(menuItem(0, 'Two players', null, function () { startGame('2p', {}); }));
     m.appendChild(menuItem(1, 'One player', SKILLS[prefs.skill - 1][0].toLowerCase(), function () { startGame('ai', {}); }));
-    m.appendChild(menuItem(3, 'Daily game', live && saved.daily === date ? 'continue' : rec ? (rec.won ? 'won ' : 'lost ') + rec.colors[0] + '\u2013' + rec.colors[1] : dailyLabel(date), startDaily));
+    // the daily game: carried on if it was left unfinished; once played, its row opens the result, to share or to play again
+    var mid = live && saved.daily === date;
+    m.appendChild(menuItem(3, 'Daily game', mid ? 'continue' : rec ? outcome(rec).toLowerCase() + ' ' + rec.colors[0] + '\u2013' + rec.colors[1] : dailyLabel(date),
+      rec && !mid ? function () { openShare(date, rec, rec.try || 1, false); } : startDaily));
     // the two that are not games sit side by side underneath, to leave the pool to the rest
     var more = el('li', 'more');
     [['How to play', 'how'], ['Settings', 'settings']].forEach(function (it) {
@@ -2901,7 +3059,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     m.appendChild(menuItem(0, 'Start over', G.daily ? 'same pond' : 'new scatter', function () { startGame(G.mode, G.daily ? { daily: G.daily } : { skill: G.skill, start: G.state.start }); }));
     m.appendChild(menuItem(6, 'Leave this game', null, function () { persist(); toTitle(); }));
   }
-  var SHEETS = ['how', 'pause', 'settings'];
+  var SHEETS = ['how', 'pause', 'settings', 'share'];
   function sheetOpen() { return SHEETS.some(function (id) { return !$(id).hidden; }); }
   function openSheet(id) {
     if (id === 'pause') buildPauseMenu();
@@ -2957,6 +3115,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     press('segFirst', prefs.first); press('segPace', prefs.pace); press('segSound', prefs.sound);
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', closeSheets); });
+  $('shareCopy').addEventListener('click', function () { audioUnlock(); sfx.tap(); copyShare(); });
+  $('shareSend').addEventListener('click', function () { audioUnlock(); sfx.tap(); sendShare(); });
   menuBtn.addEventListener('click', function () { audioUnlock(); openSheet('pause'); });
 
   function buildStatics() {
@@ -3045,7 +3205,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
     logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, commit: commitMove,
-    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, color: dailyColor, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
+    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, color: dailyColor, text: shareText, linkFor: linkFor, open: openShare, tryOf: dailyTryOf, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
     matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; },
     offerScreen: function (c) { var q = offerSpot(c); return { x: matX(q.x), y: matY(q.y), size: q.size * LO.k }; }, pour: pour
   };

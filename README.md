@@ -10,9 +10,10 @@ On an iPhone or iPad, open it in Safari and choose Share → Add to Home Screen.
 
 - The starting player takes one flower before the pour, so only its color is a choice. The other 48 are then scattered on the pond at their real size relative to the mat, so lines are blocked the way they are on the table.
 - You place by dragging a pawn onto the pond. It catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line, let go, then press Place pawn.
-- At the end it counts pawn by pawn, one flower at a time, and measures the close calls with a ruler under a magnifier. It takes the pawns in the order that keeps the winner in doubt longest: the flower that wins the game is scored as late as the tally allows, and by the ruler where a close one can be it.
+- At the end it counts pawn by pawn, one flower at a time, and then measures the close calls with a ruler under a magnifier. The ruler always comes last: once it is out, no pawn goes back to picking up flowers. Within that, the pawns and then the ruler's calls are taken in the order that keeps the winner in doubt longest, so the call with the most riding on it is the last one measured.
 - Two players get controls facing each of them. One player gets a computer opponent at six levels.
 - The daily game is one pond a day, the same for everyone, against the computer on Medium. The scatter, who places first, the opening flower and the computer's dice all follow from the date where the player is, so two people who make the same moves get the same game. Nobody chooses the opening flower in a daily game: whoever places first is given the day's flower.
+- A daily game ends on Share, which copies the result as a few lines of plain text to paste anywhere (and offers the device's own share sheet where there is one): the day, the score, and a row of circles for each color, gold for the player's flowers. If the game came down to a measurement, the text says by how much and marks the color it turned on. Playing a day's pond again is marked as a second or later try; the first result is the one kept, and the played day's row on the title opens it.
 - Settings holds the computer's level, who places first against it, how fast the end count plays, and sound.
 - A game in progress is kept on the device, so closing the page doesn't lose it.
 
@@ -42,7 +43,7 @@ The whole game is `index.html`. It has no dependencies and makes no network requ
     node test/ai.test.js
     node test/count.test.js
 
-The first checks the rules engine against the rulebook's placement and scoring examples and plays 500 random games. The second checks the computer player against the rules engine: the same legal spots, the same count, and endgames that agree with a plain exhaustive search. It takes about half a minute. The third checks the order of the end count on 400 finished games against a search written another way: no order of the pawns' turns leaves fewer flowers to score after the one that wins the game.
+The first checks the rules engine against the rulebook's placement and scoring examples and plays 500 random games. The second checks the computer player against the rules engine: the same legal spots, the same count, and endgames that agree with a plain exhaustive search. It takes about half a minute. The third checks the order of the end count on 400 finished games against a search written another way: the ruler comes last, and with it last no order of the pawns' turns leaves fewer flowers to score after the one that wins the game. It also checks what a shared result says a game came down to: a measurement is named only where handing that one flower to the other side would have changed who won.
 
 ## The computer's levels
 
@@ -70,6 +71,7 @@ The browser tests drive the built page in headless Chromium through Playwright (
     python3 test/browser/count_corners.py   # pausing, rotating, early endings, leaving and returning
     python3 test/browser/settings.py        # the settings sheet, and that the game does what it says
     python3 test/browser/daily.py           # the daily game: same pond, same opening flower, same computer, what is kept
+    python3 test/browser/share.py           # sharing a daily result: the text, the clipboard, tries, small screens
     python3 test/browser/layout_audit.py    # nothing overlaps or leaves the screen, on 18 screen sizes
     python3 test/browser/play_through.py    # a whole game played by dragging
     python3 test/browser/think_time.py      # how long the computer takes to choose, at every level

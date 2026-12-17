@@ -133,6 +133,14 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 .seg button{min-height:44px;padding:0 1.05em;border-radius:999px;white-space:nowrap;color:var(--cream-dim);font-size:clamp(14px,4.4vw,1em)}
 .seg button:active{background:var(--cream-faint)}
 .seg button[aria-pressed="true"]{background:var(--cream);color:#1b1206;font-weight:600}
+
+/* ---- a result to share: shown exactly as it will paste, and the one place on the page where text can be selected ---- */
+.slip{margin:.2em 0 1em;padding:15px 20px 16px;border-radius:20px;box-shadow:inset 0 0 0 1px var(--cream-faint);max-width:21em;
+  font:inherit;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;
+  -webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.sheet .row{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 .75em}
+.sheet #shareSay{min-height:1.3em}
+#share .menu{margin-top:1.3em;min-width:0;max-width:19em}
 </style>
 </head>
 <body>
@@ -168,7 +176,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <figure id="figBlocked"></figure>
 
     <h2>When all twelve pawns are down</h2>
-    <p>Every flower still on the pond goes to whoever has the closest pawn. The screen counts them pawn by pawn, and brings out a ruler for the ones too close to call. It takes the pawns in whatever order keeps the winner in doubt longest, so the flower that wins the game is the last one it can be. If the two closest pawns are exactly as far away, each side's next-closest pawn decides.</p>
+    <p>Every flower still on the pond goes to whoever has the closest pawn. The screen counts them pawn by pawn, and when every pawn has had its turn it brings out a ruler for the ones too close to call. It takes the pawns, and then the ruler’s calls, in whatever order keeps the winner in doubt longest: the call with the most riding on it is measured last. If the two closest pawns are exactly as far away, each side's next-closest pawn decides.</p>
     <figure id="figNear"></figure>
 
     <h2>Winning</h2>
@@ -179,6 +187,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <p>Where several lines pass through the same spot, tap the pawn to step through them. To aim at one pair, start on either flower and pull the pawn toward its match. The mark under a column of your flowers appears when that color is yours.</p>
     <p>Settings, on the title and in the menu, chooses how well the computer plays and who places first against it.</p>
     <p>The daily game is one pond a day, the same for everyone, against the computer on Medium. You and the computer take turns placing first, day by day, and whoever does is given the day’s flower instead of choosing one.</p>
+    <p>When a daily game ends, <i>Share</i> copies the result as a few lines of text to paste anywhere: the score, a row of circles for each color (gold for your flowers), and how close the call was if the game came down to a measurement.</p>
     <p class="note"><a id="videoLink" href="https://www.youtube.com/watch?v=t1hCGml0xXQ" target="_blank" rel="noopener">Watch the rules explainer</a></p>
     <p class="note">Game design Mark Gerrits. Art Nick Liefhebber. Pawn sculpts Lloyd3DProjects. Published by CMYK.</p>
   </div>
@@ -213,6 +222,17 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 
     <h2 id="hSound">Sound</h2>
     <div class="seg" id="segSound" role="group" aria-labelledby="hSound"></div>
+  </div>
+</div>
+
+<div class="sheet" id="share" hidden>
+  <button class="close x" data-close aria-label="Close"></button>
+  <div class="col">
+    <h1>Share your result</h1>
+    <pre class="slip" id="shareText" role="img"></pre>
+    <div class="row"><button class="go" id="shareCopy">Copy</button><button class="quiet" id="shareSend" hidden>Send to…</button></div>
+    <p class="note" id="shareSay" role="status"></p>
+    <ul class="menu" id="shareMenu"></ul>
   </div>
 </div>
 
