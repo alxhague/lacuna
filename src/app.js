@@ -38,13 +38,14 @@
   // lastStart, aiStart: who started the last game, to take turns.
   var OLD_LEVEL = [2, 4, 5];      // the three levels this page had before there were six: easy, medium, hard
   var prefs = (function () {
-    var kept = store.get('lacuna.prefs.v1') || {}, p = Object.assign({ sound: true, skill: 3, first: 'turns', pace: 0, paceSet: false, lastStart: -1, aiStart: -1 }, kept);
+    var kept = store.get('lacuna.prefs.v1') || {}, p = Object.assign({ sound: true, skill: 3, first: 'turns', pace: 0, paceSet: false, lastStart: -1, aiStart: -1, awards: 'now' }, kept);
     if (kept.skill == null && kept.level != null) p.skill = OLD_LEVEL[kept.level] || 3;
     delete p.level;
     p.skill = clampSkill(p.skill); if (['turns', 'you', 'computer'].indexOf(p.first) < 0) p.first = 'turns';
     // The count plays slow unless the player has picked a pace. A pace kept from before slow became the usual one was
     // never picked: it was written along with everything else the first time a game began.
     if (!p.paceSet || !(p.pace >= 0 && p.pace <= 2)) { p.pace = 0; p.paceSet = false; }
+    if (['now', 'end', 'off'].indexOf(p.awards) < 0) p.awards = 'now';      // achievements are announced right away, at the end of the game, or never
     return p;
   })();
   function clampSkill(v) { v = Math.round(+v); return v >= 1 && v <= AI.NLEVELS ? v : 3; }
@@ -238,6 +239,9 @@
     titleEl.style.top = (LO.bcy - th / 2) + 'px'; titleEl.style.height = th + 'px';
     titleEl.style.fontSize = clamp(tw / 17, 15, 21) + 'px';
     fitTitle();
+    placeAwardsEntry();
+    if (!$('pop').hidden) placePop(popWho);
+    if (!$('found').hidden) placeFound();
     dirty = true; kick(0);
   }
 
@@ -1003,7 +1007,7 @@
     var nx = list[(at + 1) % list.length];
     ui.sel = { line: nx.line, t: nx.t };
     ui.alts = list.filter(function (x) { return x.line !== nx.line; }).slice(0, 4);
-    sfx.line(); return true;
+    sfx.line(); award({ type: 'cycle' }, G.state.turn); return true;
   }
   // Let go where no clear line runs: the pawn goes home, and if a blocked line is right there, say what blocks it.
   function missed() {
@@ -1023,6 +1027,8 @@
       }
     }
     sfx.no();
+    if (turn) turn.misses++;
+    award({ type: 'miss', reason: best ? (best.check.reason === 'noroom' ? 'noroom' : 'blocked') : 'none', count: turn ? turn.misses : 1 }, st.turn);
     if (best) {
       ui.flash = { i: best.i, j: best.j, check: best.check, until: now() + 1600, dur: 1600 };
       note(best.check.reason === 'noroom' ? 'That line is clear, but a pawn won’t fit on it.'
@@ -1061,6 +1067,7 @@
 
   stage.addEventListener('pointerdown', function (ev) {
     audioUnlock();
+    if (!$('found').hidden) hideFound();                            // a tap on the pond puts the list of achievements away
     if (screen !== 'game' || !G) return;
     if (G.state.phase === 'resolve' || (G.state.phase === 'over' && !fx.final)) return;      // the count plays itself; its pace has a button
     if (activePointer !== null || !canTouch()) return;
@@ -1112,7 +1119,7 @@
         else if (tap && d.kept) { d.grab = { x: 0, y: 0 }; d.path = 0; d.blend = Math.hypot(d.lift.x, d.lift.y); moveCursor(p, true); }   // a tap beside the pawn means "here"
       }
       ui.held = false;
-      if (!ui.sel) missed();
+      if (!ui.sel) missed(); else noteTry();
     }
     ui.drag = null; refreshSeats();
   }
@@ -1134,6 +1141,11 @@
     if (G.state.phase === 'over' && !(G.before && !fx.final)) return null;
     var keep = { state: G.state.phase === 'over' ? G.before : G.state, mode: G.mode, skill: G.skill };
     if (G.daily) { keep.daily = G.daily; keep.try = G.try; }
+    // for the achievements: each pawn's side and color and how long it took, the opening flower, and when this was kept
+    keep.moves = G.moves; keep.bonus = G.bonus; keep.at = clock().t;
+    keep.spent = G.spent == null ? null : Math.max(0, G.spent + clock().t - G.t0);
+    if (G.hurried) keep.hurried = true;
+    if (G.state.phase === 'over') keep.mid = true;                      // left while the count was playing
     return keep;
   }
   function persist() { if (!G) return; var keep = savedForm(); if (keep) store.set('lacuna.save.v1', keep); else store.del('lacuna.save.v1'); }
@@ -1158,15 +1170,25 @@
       prefs.lastStart = start; if (mode === 'ai') prefs.aiStart = start;
       savePrefs();
     }
-    ui = freshUI(); hurry = false; screen = 'game';
-    titleEl.hidden = true; closeSheets();
+    // what the achievements go by: every pawn so far as { p, c, ms }, the opening flower as { p, c }, how long the game has taken
+    G.moves = saved && Array.isArray(saved.moves) ? saved.moves : []; G.bonus = (saved && saved.bonus) || null;
+    G.t0 = clock().t; G.spent = !saved ? 0 : typeof saved.spent === 'number' ? saved.spent : null;      // time played before this sitting (unknown for an older save)
+    G.hurried = !!(saved && saved.hurried); G.resumed = !!(saved && saved.mid);
+    if (G.moves.length !== G.state.pawns.length) {                    // a game kept before there was a log: count its pawns, leave their colors unknown
+      G.moves = G.state.pawns.map(function (pw) { return { p: pw.p, c: -1, ms: null }; }); G.partial = true;
+    }
+    ui = freshUI(); hurry = false; screen = 'game'; turn = null; heldPops = []; hideFound();
+    showTitle(false); closeSheets();
     seatEl[0].hidden = seatEl[1].hidden = false; menuBtn.hidden = false;
     applyLayout(); resetView();
+    var st = G.state, kept = saved && saved.at ? (clock().t - saved.at) / 3600000 : 0;
     persist(); refreshSeats();
-    var st = G.state;
+    if (saved) { award({ type: 'ui', what: 'resume', hours: kept }); if (saved.mid) award({ type: 'ui', what: 'countback' }); }
+    else award({ type: 'start', mode: G.mode, level: G.skill, daily: G.daily, tryNo: G.try || 1, fresh: true });
     if (st.phase === 'resolve') runCount();
     else if (G.daily && st.phase === 'bonus') dealDaily();
     else if (st.phase !== 'over' && !isHuman(st.turn)) computerTurn();
+    else if (st.phase === 'place') newTurn(!saved);
   }
   function playAgain() { startGame(G.mode, G.daily ? { daily: G.daily } : { again: true }); }      // a daily game again: the same pond
 
@@ -1242,6 +1264,142 @@
     if (saved && saved.daily === date && saved.state && saved.state.v === 1 && saved.state.phase !== 'over') startGame(null, null, saved);      // today's, left unfinished: carry on
     else startGame('ai', { daily: date });
   }
+  // ------------------------------------------------------------------ achievements
+  // The rules are in awards.js. This is the page's side of it: telling the rules what happened, keeping what has been
+  // found, and showing it. One found while pawns are being placed pops up on the pond's rim, on the side of whoever
+  // found it. Nothing pops up over the count: what turns up then, and what the finished game earns, is listed on the
+  // pond for a few seconds once the count is done.
+  var AW = window.LacunaAwards, AWARDS_KEY = 'lacuna.awards.v1', awards = AW.mend(store.get(AWARDS_KEY)), fakeNow = null;
+  var popQueue = [], heldPops = [], popTimer = 0, popWho = 0, foundTimer = 0, knocks = 0, soundOffAt = -1e9, FOUND_MAX = 5;
+  function saveAwards() { store.set(AWARDS_KEY, awards); }
+  function spell(n) { return ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n); }
+  function foundCount() { return Object.keys(awards.got).filter(function (id) { return AW.BY[id]; }).length; }
+  // the time, as the rules want it: in the player's own time zone
+  function clock() {
+    var d = fakeNow != null ? new Date(fakeNow) : new Date();
+    return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), wd: d.getDay(), h: d.getHours(), min: d.getMinutes(), t: d.getTime() };
+  }
+  // Tell the rules what happened; show what was found. who: the seat that did it, which decides where it pops up.
+  function award(ev, who) {
+    var ids = [];
+    if (!ev.at && !ev.t) ev.t = clock().t;
+    try { ids = AW.on(awards, ev); } catch (e) { setTimeout(function () { throw e; }, 0); }      // a rule gone wrong must not stop the game
+    saveAwards();
+    if (ids.length) announce(ids, who || 0, ev.type === 'end');
+    return ids;
+  }
+  function announce(ids, who, atEnd) {
+    refreshAwardsEntry();
+    if (prefs.awards === 'off') { heldPops = []; return; }
+    if (atEnd) { showFound(ids.concat(heldPops)); heldPops = []; return; }
+    // Nothing pops up over the count: what turns up while it plays (the last pawn's, too) is listed when it ends.
+    // And nothing pops up during the game at all where the setting says to wait for the end.
+    var playing = screen === 'game' && G && !sheetOpen() && !fx.final, counting = playing && G.state.phase !== 'bonus' && G.state.phase !== 'place';
+    if (counting || (playing && prefs.awards === 'end')) { heldPops = heldPops.concat(ids); return; }
+    ids.forEach(function (id) { popQueue.push({ id: id, who: who }); });
+    nextPop();
+  }
+  function awardRow(a, cls) {                                         // emoji, name and how, as the list and the page both show one
+    var row = el(cls === 'li' ? 'li' : 'span', cls === 'li' ? null : 'row'), tx = el('span', 'tx');
+    var e = el('span', 'pe', a.e); e.setAttribute('aria-hidden', 'true');
+    tx.appendChild(el('b', null, a.name)); tx.appendChild(el('i', null, a.how));
+    row.appendChild(e); row.appendChild(tx); return row;
+  }
+  function placePop(who) {
+    var box = $('pop'), rot = 0, x = LO.W / 2, y = LO.H - LO.safe.b - 40, hh, d, m;      // over a sheet: the foot of the screen
+    box.style.fontSize = clamp(LO.B / 26, 15, 18) + 'px';
+    if (!sheetOpen()) {
+      // On the pond's outer ripples, beyond where flowers land and short of anything on the players' sides (or as
+      // near to that as the screen allows): on the finder's side, and turned to face them when two people sit
+      // across the screen.
+      rot = screen === 'game' && across() ? LO.seats[who].rot : 0;
+      hh = box.firstElementChild.offsetHeight / 2 || 17; m = hh + 3;
+      d = Math.min((L.SCATTER_R + L.FLOWER_R) * LO.k + 2 + hh, LO.clearR - 1 - hh);
+      x = clamp(LO.bcx - Math.sin(rot) * d, LO.safe.l + m, LO.W - LO.safe.r - m); y = clamp(LO.bcy + Math.cos(rot) * d, LO.safe.t + m, LO.H - LO.safe.b - m);
+    }
+    popWho = who; box.style.left = x + 'px'; box.style.top = y + 'px'; box.style.setProperty('--rot', rot + 'rad');
+  }
+  function nextPop() {
+    if (popTimer || !popQueue.length) return;
+    var q = popQueue.shift(), a = AW.BY[q.id], box = $('pop'), inner = box.firstElementChild, e = el('span', 'pe', a.e);
+    e.setAttribute('aria-hidden', 'true');
+    inner.textContent = ''; inner.appendChild(e); inner.appendChild(el('span', 'pn', a.name));
+    $('awSay').textContent = 'Achievement: ' + a.name + (/[.?!\u2026]$/.test(a.name) ? ' ' : '. ') + a.how;
+    box.hidden = false; box.className = 'pop'; placePop(q.who); void box.offsetWidth; box.className = 'pop in';
+    sfx.award();
+    popTimer = setTimeout(function () {
+      box.className = 'pop out';
+      popTimer = setTimeout(function () { box.hidden = true; popTimer = 0; nextPop(); }, reduceMotion ? 60 : 240);
+    }, popQueue.length ? 1500 : 2300);                                // quicker when more are waiting behind it
+  }
+  // The list on the pond when a game ends: up to five lines, the last a count of the rest where there are more. It
+  // stays a few seconds, or until the pond is tapped, so that it does not sit over how the game ended; tapping the
+  // list itself opens the full page.
+  function placeFound() {
+    var box = $('found');
+    var fs = clamp(LO.B / 25.4, 14.5, 17.5);
+    box.style.left = LO.bcx + 'px'; box.style.top = LO.bcy + 'px'; box.style.fontSize = fs + 'px'; box.style.maxWidth = Math.min(LO.B - 44, 21.5 * fs) + 'px';
+    box.style.setProperty('--rot', (across() ? LO.seats[0].rot : 0) + 'rad');      // two players: it faces gold, whose side the menu is on
+    box.setAttribute('data-tiny', LO.B < 240 ? '1' : '');            // on a very small pond, the names alone
+  }
+  function showFound(ids) {
+    var max = LO.B < 300 ? FOUND_MAX - 2 : LO.B < 420 ? FOUND_MAX - 1 : FOUND_MAX;      // a phone's pond has room for four lines, a small window's for three
+    var box = $('found'), tok = G ? G.token : -1, shown = ids.length > max ? max - 1 : ids.length;
+    if (!ids.length) return;
+    clearTimeout(foundTimer);
+    foundTimer = setTimeout(function () {                             // a beat after the result, so that is read first
+      if (screen !== 'game' || !G || G.token !== tok || sheetOpen()) return;
+      box.textContent = '';
+      ids.slice(0, shown).forEach(function (id) { box.appendChild(awardRow(AW.BY[id])); });
+      $('awSay').textContent = (ids.length === 1 ? 'An achievement: ' : cap(spell(ids.length)) + ' achievements: ') + ids.map(function (id) { return AW.BY[id].name; }).join(', ') + '.';
+      if (ids.length > shown) box.appendChild(el('span', 'rest', 'and ' + spell(ids.length - shown) + ' more'));
+      placeFound(); box.hidden = false; box.className = ''; void box.offsetWidth; box.className = 'in';
+      sfx.award();
+      foundTimer = setTimeout(hideFound, 9000);
+    }, reduceMotion ? 400 : 1800);                                    // the result and the pond as it ended get a moment to themselves first
+  }
+  function hideFound() { clearTimeout(foundTimer); foundTimer = 0; if ($('found')) $('found').hidden = true; }
+  // The way in from the title: the last three found, and how many of how many.
+  function refreshAwardsEntry() {
+    var got = awards.got, ids = Object.keys(got).filter(function (id) { return AW.BY[id]; }), last = $('awBtn').querySelector('.last'), k;
+    ids.sort(function (a, b) { return got[b] - got[a] || AW.LIST.indexOf(AW.BY[b]) - AW.LIST.indexOf(AW.BY[a]); });
+    last.textContent = '';
+    for (k = 0; k < 3; k++) last.appendChild(ids[k] ? el('span', null, AW.BY[ids[k]].e) : el('span', 'none'));
+    $('awBtn').querySelector('.num').textContent = ids.length + ' of ' + AW.LIST.length;
+  }
+  function showTitle(on) { titleEl.hidden = !on; $('awBtn').hidden = !on; if (on) { refreshAwardsEntry(); placeAwardsEntry(); } }
+  // It sits on the cloth beside the pool: under it on an upright screen, to its right on a wide one, and in either
+  // case far enough round the pool's edge to stay clear of the water.
+  function placeAwardsEntry() {
+    var ab = $('awBtn'), hw = ab.offsetWidth / 2 || 57, hh = ab.offsetHeight / 2 || 40, R = LO.clearR + 2, x, y, d;
+    if (LO.portrait) {
+      x = LO.bcx; y = (LO.by + LO.B + LO.H - LO.safe.b) / 2;
+      y = Math.min(Math.max(y, LO.bcy + R + hh), LO.H - LO.safe.b - hh - 4);
+    } else {
+      x = (LO.bx + LO.B + LO.W - LO.safe.r) / 2; y = LO.bcy; d = x - hw - LO.bcx;      // how far its near edge is from the middle of the pool
+      if (d < R) y = Math.min(LO.bcy + hh + Math.sqrt(R * R - d * d), LO.H - LO.safe.b - hh - 4);
+    }
+    ab.style.left = x + 'px'; ab.style.top = y + 'px';
+  }
+  // The page of them. What has been found is listed with how; the rest are named, as clues, except the secret ones.
+  function buildAwards() {
+    var host = $('awList'), got = awards.got, seen = awards.seen || 0, n = foundCount();
+    host.textContent = '';
+    $('awCount').textContent = n + ' of ' + AW.LIST.length + ' found.';
+    AW.SECTIONS.forEach(function (title, k) {
+      var all = AW.LIST.filter(function (a) { return a.sec === k; }), have = all.filter(function (a) { return got[a.id]; }), rest = all.filter(function (a) { return !got[a.id]; });
+      var h = el('h2'), ul = el('ul', 'aw');
+      h.appendChild(el('span', null, title)); h.appendChild(el('small', null, have.length + ' of ' + all.length)); host.appendChild(h);
+      have.forEach(function (a) { var li = awardRow(a, 'li'); if (seen && got[a.id] > seen) li.className = 'new'; ul.appendChild(li); });
+      if (have.length) host.appendChild(ul);
+      if (!rest.length) return;
+      var named = rest.filter(function (a) { return !a.secret; }).map(function (a) { return a.name; }), hid = rest.length - named.length, p = el('p', 'still');
+      if (named.length) p.textContent = 'Still to find: ' + named.join(', ') + (hid ? ', and ' + spell(hid) + ' kept secret.' : '.');
+      else p.textContent = cap(spell(hid)) + (have.length ? ' more' : '') + (hid === 1 ? ' is' : ' are') + ' kept out of sight until you find ' + (hid === 1 ? 'it.' : 'them.');
+      host.appendChild(p);
+    });
+  }
+
   // ------------------------------------------------------------------ sharing a result
   // A daily game's result as a few lines of text to paste anywhere: the day, the score with the measurement that
   // settled it where one did, and a row for each color in the order of the trays: a heart of that color for every
@@ -1296,7 +1454,7 @@
   // copyNow: the player pressed Share, so the text goes straight to the clipboard and the sheet says so
   function openShare(date, res, tryNo, copyNow) {
     var text = shareText(date, res, tryNo, linkFor(location, !!document.querySelector('link[rel="manifest"]'))), box = $('shareText'), m = $('shareMenu');
-    shareCtx = { date: date, text: text };
+    shareCtx = { date: date, text: text, lost: !res.won && !res.drawn };
     box.textContent = text; box.setAttribute('aria-label', shareSpoken(date, res, tryNo));
     // the device's own share sheet, where there is one and this page may use it
     var can = typeof navigator.share === 'function';
@@ -1313,6 +1471,7 @@
     copyText(ctx.text).then(function (ok) {
       if (shareCtx !== ctx) return;
       var say = $('shareSay');
+      if (ok) award({ type: 'ui', what: 'copy', date: ctx.date, lost: ctx.lost });
       say.textContent = (lead || '') + (ok ? 'Copied. Paste it wherever you like.' : 'This page can\u2019t copy here. Select the text above and copy it.');
       if (say.scrollIntoView) say.scrollIntoView({ block: 'nearest' });       // on a short screen it sits below the text
       if (!ok) try { var sel = window.getSelection(), r = document.createRange(); r.selectNodeContents($('shareText')); sel.removeAllRanges(); sel.addRange(r); } catch (e) { /* they can still select it by hand */ }
@@ -1322,21 +1481,22 @@
     var ctx = shareCtx; if (!ctx) return;
     // put away without sending: nothing to say. Not allowed here: take the button away and copy instead
     var failed = function (e) { if (e && e.name === 'AbortError') return; $('shareSend').hidden = true; copyShare('Sending isn\u2019t available here. '); };
-    try { navigator.share({ text: ctx.text }).then(function () { if (shareCtx === ctx) $('shareSay').textContent = ''; }, failed); } catch (e) { failed(e); }
+    try { navigator.share({ text: ctx.text }).then(function () { award({ type: 'ui', what: 'send', lost: ctx.lost }); if (shareCtx === ctx) $('shareSay').textContent = ''; }, failed); } catch (e) { failed(e); }
   }
   function shareNow() { if (G && G.daily && G.result) openShare(G.daily, G.result, G.try, true); }
 
   function toTitle() {
     if (G) G.token++;
-    screen = 'title'; ui = freshUI();
+    screen = 'title'; ui = freshUI(); heldPops = []; hideFound(); knocks = 0;
     seatEl[0].hidden = seatEl[1].hidden = true; menuBtn.hidden = true; closeSheets();
-    titleEl.hidden = false; buildMainMenu(); applyLayout();
+    showTitle(true); buildMainMenu(); applyLayout();
   }
 
   function confirmBonus() {
     if (!G || G.state.phase !== 'bonus' || ui.bonus < 0) return;
     var st = G.state, p = st.start, c = ui.bonus, i = L.bonusFlower(st, c);
     L.takeBonus(st, i); ui.bonus = -1;
+    G.bonus = { p: p, c: c }; award({ type: 'bonus', human: isHuman(p) }, p);
     // the chosen flower goes to its tray, the other six go back, and the rest are poured
     sfx.take(0); sendToTray(i, p, 0, 620, offerSpot(c));
     if (fx.offer) { fx.offer.gone = now(); fx.offer.taken = c; }
@@ -1348,13 +1508,15 @@
     commitMove(ui.sel.line.i, ui.sel.line.j, ui.sel.t);
   }
   function commitMove(i, j, t) {
-    var st = G.state, p = st.turn;
+    var st = G.state, p = st.turn, mine = isHuman(p), spent = mine && turn && turn.t0 != null ? Math.max(0, now() - turn.t0) : null, tried = mine && turn ? turn.tried : 0;
     try { L.place(st, i, j, t); } catch (e) { note('That spot isn’t free.', 1400); return; }
     var pw = st.pawns[st.pawns.length - 1];
     V.pawnT0.push(now()); fx.ripples.push({ x: pw.x, y: pw.y, t0: now() + 60 });
     sfx.place(); sfx.take(120); sfx.take(250);
     sendToTray(i, p, 140); sendToTray(j, p, 260);
     ui = freshUI(); kick(1000);
+    G.moves.push({ p: p, c: st.flowers[i].c, ms: spent });
+    if (mine) award({ type: 'place', state: st, move: { i: i, j: j, t: t }, moves: G.moves, bonus: G.bonus, human: [isHuman(0), isHuman(1)], ms: spent, tried: tried }, p);
     afterMove();
   }
   function afterMove() {
@@ -1362,6 +1524,16 @@
     persist(); refreshSeats();
     if (st.phase === 'resolve') runCount();
     else if (!isHuman(st.turn)) computerTurn();
+    else newTurn(true);
+  }
+  // A person's turn begins: how long they take over it, how many pairs they try and how often they miss are all
+  // counted from here. timed: false for a turn picked up from a saved game, whose start nobody saw.
+  var turn = null;
+  function newTurn(timed) { turn = { t0: timed ? Math.max(now(), fx.pourUntil - 500) : null, seen: {}, tried: 0, misses: 0 }; }
+  function noteTry() {
+    if (!turn || !ui.sel) return;
+    var key = ui.sel.line.i + ':' + ui.sel.line.j;
+    if (!turn.seen[key]) { turn.seen[key] = 1; turn.tried++; }
   }
 
   function computerTurn() {
@@ -1432,7 +1604,7 @@
   var WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   function word(n) { return n < WORDS.length ? WORDS[n] : String(n); }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-  function toggleHurry() { hurry = !hurry; sfx.tap(); syncClock(); refreshSeats(); }
+  function toggleHurry() { hurry = !hurry; sfx.tap(); syncClock(); refreshSeats(); if (hurry && G) { G.hurried = true; award({ type: 'ui', what: 'hurry' }); } }
 
   // One pawn at a time: light the water nearest to it, draw a line to each flower it is closest to, send those to its
   // side, clear them off the pond. Flowers too close to call wait for the ruler, which comes out once every pawn has
@@ -1442,6 +1614,7 @@
     var tok = G.token, st = G.state;
     ui = freshUI(); ui.lock = true; hurry = false;
     if (waiting) { clearTimeout(waiting.timer); waiting = null; }
+    heldPops = heldPops.concat(popQueue.map(function (q) { return q.id; })); popQueue = [];      // achievements still waiting to pop up wait for the end now
     CK = { v0: 0, stamp: now(), rate: 1 };
     G.before = JSON.parse(JSON.stringify(st));
     var results = L.resolveAll(st), by = {};
@@ -1511,8 +1684,13 @@
       await wait(650); if (!alive()) return;
       fx.final = true; ui.lock = false; G.before = null; persist(); sfx.win();
       var sc = L.score(st);
-      // what it came down to: kept with the day's result, and what Share hands over
-      if (G.daily) { G.result = resultOf(L.verdict(st, results, plan)); recordDaily(G.daily, G.result, G.try); }
+      // what it came down to: kept with the day's result, what Share hands over, and what the achievements go by
+      var verdict = L.verdict(st, results, plan), rec = G.daily ? dailyRecord(G.daily) : null;
+      if (G.daily) { G.result = resultOf(verdict); recordDaily(G.daily, G.result, G.try); }
+      award({ type: 'end', state: st, results: results, plan: plan, verdict: verdict, moves: G.partial ? [] : G.moves, bonus: G.bonus, mode: G.mode, level: G.skill,
+              human: [isHuman(0), isHuman(1)], names: COLOR_WORD, hurried: !!G.hurried, pace: prefs.pace, resumed: !!G.resumed, sound: !!prefs.sound,
+              daily: G.daily ? { date: G.daily, tryNo: G.try || 1, first: !rec, priorLost: !!rec && !rec.won && !rec.drawn } : null,
+              ms: G.spent == null ? null : Math.max(0, G.spent + clock().t - G.t0), at: clock() });
       if (sc.winner >= 0) {
         C.flash = { p: sc.winner, t0: now() };
         st.pawns.forEach(function (pn, n) { if (pn.p === sc.winner) fx.ripples.push({ x: pn.x, y: pn.y, t0: now() + n * 80, color: METAL[sc.winner] }); });
@@ -1628,7 +1806,8 @@
     creep: function (u) { tone(620 + 520 * u, 0.05, 'triangle', 0.07 + 0.05 * u); },
     hit: function (p) { tone(p === 0 ? 1568 : 1318.5, 0.9, 'sine', 0.15); tone(p === 0 ? 2093 : 1760, 0.6, 'sine', 0.07, 0.02); tone(104, 0.24, 'sine', 0.3, 0, 60); },
     color: function (c) { tone(SCALE[c] * 2, 0.5, 'sine', 0.10); tone(SCALE[c] * 3, 0.5, 'sine', 0.06, 0.05); },
-    win: function () { [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { tone(f, 0.7, 'sine', 0.11, i * 0.11); }); }
+    win: function () { [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { tone(f, 0.7, 'sine', 0.11, i * 0.11); }); },
+    award: function () { tone(1318.5, 0.2, 'sine', 0.06); tone(1975.5, 0.5, 'sine', 0.05, 0.08); }
   };
 
   // ------------------------------------------------------------------ menus
@@ -1683,17 +1862,26 @@
     m.appendChild(menuItem(1, 'Back to the game', null, closeSheets));
     m.appendChild(menuItem(5, 'How to play', null, function () { $('pause').hidden = true; openSheet('how'); }));
     m.appendChild(menuItem(2, 'Settings', null, function () { $('pause').hidden = true; openSheet('settings'); }));
-    m.appendChild(menuItem(0, 'Start over', G.daily ? 'same pond' : 'new scatter', function () { startGame(G.mode, G.daily ? { daily: G.daily } : { skill: G.skill, start: G.state.start }); }));
+    m.appendChild(menuItem(3, 'Achievements', foundCount() + ' of ' + AW.LIST.length, function () { $('pause').hidden = true; openSheet('awards'); }));
+    m.appendChild(menuItem(0, 'Start over', G.daily ? 'same pond' : 'new scatter', function () {
+      award({ type: 'ui', what: 'startover' });
+      startGame(G.mode, G.daily ? { daily: G.daily } : { skill: G.skill, start: G.state.start });
+    }));
     m.appendChild(menuItem(6, 'Leave this game', null, function () { persist(); toTitle(); }));
   }
-  var SHEETS = ['how', 'pause', 'settings', 'share'];
+  var SHEETS = ['how', 'pause', 'settings', 'share', 'awards'];
   function sheetOpen() { return SHEETS.some(function (id) { return !$(id).hidden; }); }
   function openSheet(id) {
     if (id === 'pause') buildPauseMenu();
     if (id === 'settings') refreshSettings();
-    $(id).hidden = false; $(id).scrollTop = 0; syncClock();
+    hideFound();
+    $(id).hidden = false;                                            // open before anything is found by opening it, so that pops up over the sheet
+    if (id === 'how') award({ type: 'ui', what: 'rules' });
+    if (id === 'awards') { award({ type: 'ui', what: 'album' }); buildAwards(); }
+    $(id).scrollTop = 0; syncClock();
   }
   function closeSheets() {
+    if (!$('awards').hidden) { awards.seen = clock().t; saveAwards(); }      // what was new on this visit is not new on the next
     SHEETS.forEach(function (id) { $(id).hidden = true; });
     if (screen === 'title') buildMainMenu();                        // the level named beside One player may have changed
     syncClock();
@@ -1713,7 +1901,11 @@
   function choices(host, options, pick) {
     options.forEach(function (o) {
       var b = el('button', null, o[1]); b._v = o[0];
-      b.addEventListener('click', function () { audioUnlock(); pick(o[0]); savePrefs(); sfx.tap(); refreshSettings(); });
+      b.addEventListener('click', function () {
+        var changed = b.getAttribute('aria-pressed') !== 'true';
+        audioUnlock(); pick(o[0]); savePrefs(); sfx.tap(); refreshSettings();
+        if (changed) award({ type: 'ui', what: 'setting' });
+      });
       host.appendChild(b);
     });
   }
@@ -1721,15 +1913,22 @@
     SKILLS.forEach(function (sk, k) {
       var b = el('button'); b.innerHTML = flowerSVG(SKILL_FLOWER[k]); b.setAttribute('aria-label', 'Level ' + (k + 1) + ', ' + sk[0]);
       b.addEventListener('click', function () {
+        var changed = b.getAttribute('aria-pressed') !== 'true';
         audioUnlock(); prefs.skill = k + 1; savePrefs();
         if (G && G.mode === 'ai' && !G.daily) { G.skill = k + 1; persist(); }      // takes effect from the computer's next pawn
         sfx.score(k + 1); refreshSettings();
+        if (changed) { award({ type: 'ui', what: 'setting' }); award({ type: 'ui', what: 'level' }); }
       });
       $('levels').appendChild(b);
     });
     choices($('segFirst'), [['turns', 'Take turns'], ['you', 'You'], ['computer', 'The computer']], function (v) { prefs.first = v; });
     choices($('segPace'), [[0, 'Slow'], [1, 'Steady'], [2, 'Quick']], function (v) { prefs.pace = v; prefs.paceSet = true; });
-    choices($('segSound'), [[true, 'On'], [false, 'Off']], function (v) { prefs.sound = v; });
+    choices($('segSound'), [[true, 'On'], [false, 'Off']], function (v) {
+      var was = prefs.sound; prefs.sound = v;
+      if (was && !v) soundOffAt = now();
+      if (!was && v) { audioUnlock(); award({ type: 'ui', what: 'sound', on: true, quick: now() - soundOffAt < 5000 }); }
+    });
+    choices($('segAwards'), [['now', 'Right away'], ['end', 'At the end'], ['off', 'Never']], function (v) { prefs.awards = v; if (v !== 'end') heldPops = []; });
   }
   function refreshSettings() {
     var inGame = G && screen === 'game', k = inGame && G.mode === 'ai' && !G.daily ? G.skill : prefs.skill;
@@ -1739,12 +1938,14 @@
       b.classList.toggle('lit', i < k); b.classList.toggle('on', i === k - 1); b.setAttribute('aria-pressed', i === k - 1 ? 'true' : 'false');
     });
     $('levelName').textContent = SKILLS[k - 1][0] + '.'; $('levelSay').textContent = SKILLS[k - 1][1];
-    press('segFirst', prefs.first); press('segPace', prefs.pace); press('segSound', prefs.sound);
+    press('segFirst', prefs.first); press('segPace', prefs.pace); press('segSound', prefs.sound); press('segAwards', prefs.awards);
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', closeSheets); });
   $('shareCopy').addEventListener('click', function () { audioUnlock(); sfx.tap(); copyShare(); });
   $('shareSend').addEventListener('click', function () { audioUnlock(); sfx.tap(); sendShare(); });
   menuBtn.addEventListener('click', function () { audioUnlock(); openSheet('pause'); });
+  $('awBtn').addEventListener('click', function () { audioUnlock(); sfx.tap(); openSheet('awards'); });
+  $('found').addEventListener('click', function () { audioUnlock(); sfx.tap(); openSheet('awards'); });
 
   function buildStatics() {
     buildSettings();
@@ -1752,6 +1953,7 @@
     var lg = A.logo, svg = '<svg class="word" viewBox="0 0 ' + lg.w + ' ' + lg.h + '" role="img" aria-label="Lacuna">';
     lg.paths.forEach(function (p) { svg += '<path d="' + p.d + '" fill="' + p.fill + '"/>'; });
     titleEl.querySelector('.wordslot').outerHTML = svg + '</svg>';
+    titleEl.querySelector('.word').addEventListener('click', function () { audioUnlock(); if (++knocks === 7) award({ type: 'ui', what: 'knock' }); });
     titleEl.querySelector('.pair').innerHTML = '<img alt="" src="' + A.img.standGold + '"><img alt="" src="' + A.img.standSilver + '">';
     $('seven').innerHTML = [0, 1, 2, 3, 4, 5, 6].map(function (c) { return flowerSVG(c); }).join('');
     var dash = 'stroke="' + CREAM + '" stroke-width="1.6" stroke-dasharray="5 5" stroke-linecap="round" fill="none"';
@@ -1779,13 +1981,19 @@
     });
   }
   function boot(hot) {
-    buildStatics(); buildMainMenu(); applyLayout();
+    buildStatics(); buildMainMenu(); applyLayout(); showTitle(true);
     loadImages(function () {
       sprites = {}; applyLayout();
       if (hot && hot.state && hot.state.v === 1) startGame(null, null, hot);
     });
     var rt = 0;
-    function onResize() { clearTimeout(rt); rt = setTimeout(function () { applyLayout(); if (screen === 'game') refreshSeats(); }, 60); }
+    function onResize() {
+      clearTimeout(rt);
+      rt = setTimeout(function () {
+        var was = LO.portrait; applyLayout();
+        if (screen === 'game') { refreshSeats(); if (LO.portrait !== was && G && G.state.phase === 'place') award({ type: 'ui', what: 'turn' }); }
+      }, 60);
+    }
     window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', function () { syncClock(); if (!document.hidden) { dirty = true; kick(50); } else persist(); });
@@ -1832,7 +2040,11 @@
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
     logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, commit: commitMove,
-    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, color: dailyColor, text: shareText, linkFor: linkFor, open: openShare, tryOf: dailyTryOf, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
+    daily: { today: today, seed: dailySeed, starts: dailyStart, label: dailyLabel, record: dailyRecord, start: startDaily, color: dailyColor, text: shareText, linkFor: linkFor, open: openShare, tryOf: dailyTryOf, pretend: function (d) { fakeToday = d || null; }, skill: DAILY_SKILL },
+    // achievements: what is kept, a clean slate, a pretend time (ms since 1970, or nothing for the real one), and the rules' own entry point
+    awards: { get store() { return awards; }, list: AW.LIST, sections: AW.SECTIONS, reset: function () { awards = AW.fresh(); saveAwards(); heldPops = []; popQueue = []; refreshAwardsEntry(); },
+              pretend: function (t) { fakeNow = t == null ? null : t; }, send: award, show: function (ids, who, atEnd) { announce(ids, who || 0, !!atEnd); },
+              get held() { return heldPops.slice(); }, get turn() { return turn; }, get queue() { return popQueue.length; } }, screenOf: function (i) { var f = G.state.flowers[i]; return { x: matX(f.x), y: matY(f.y) }; },
     matPoint: function (x, y) { return { x: matX(x), y: matY(y) }; },
     offerScreen: function (c) { var q = offerSpot(c); return { x: matX(q.x), y: matY(q.y), size: q.size * LO.k }; }, pour: pour
   };
