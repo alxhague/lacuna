@@ -53,6 +53,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 .seat.p1 .go{color:#11151b;background:linear-gradient(180deg,var(--silver-a),var(--silver-b))}
 .go:active{filter:brightness(.86)}
 .quiet{min-height:44px;padding:0 16px;border-radius:999px;white-space:nowrap;color:var(--cream);box-shadow:inset 0 0 0 1px var(--cream-faint)}
+.hold{max-width:100%;padding-top:4px;padding-bottom:4px;white-space:normal;text-wrap:balance;text-align:center;line-height:1.15;transition:background-color .12s,color .12s}      /* where its row is too narrow for them, its words go on two lines */
+.hold.on{background:var(--cream);color:#1b1206;box-shadow:none}
 .quiet:active{background:var(--cream-faint)}
 .x{width:44px;height:44px;flex:none;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px var(--cream-faint)}
 .x::before,.x::after{content:"";position:absolute;left:14px;right:14px;top:21.25px;height:1.5px;background:var(--cream);border-radius:1px}
@@ -227,7 +229,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
     <h2>On this screen</h2>
     <p>Drag a pawn onto the pond. As it moves it catches the clear lines it crosses and rings the two flowers it would collect. Slide it along the line to where you want it, let go, then press <i>Place pawn</i>. Nothing is taken until you do.</p>
     <p>Where several lines pass through the same spot, tap the pawn to step through them. To aim at one pair, start on either flower and pull the pawn toward its match. The mark under a column of your flowers appears when that color is yours.</p>
-    <p>Settings, on the title and in the menu, chooses how well the computer plays and who places first against it.</p>
+    <p>While the flowers are being counted, press and hold anywhere on the screen to hurry the count along. Let go and it is back to its own pace. The screen is kept awake until the count is over, on phones and browsers that allow a page to ask for that.</p>
+    <p>Settings, on the title and in the menu, chooses how well the computer plays, who places first against it, and the pace of the count.</p>
     <p>The daily game is one pond a day, the same for everyone, against the computer on Medium. You and the computer take turns placing first, day by day, and whoever does is given the day’s flower instead of choosing one.</p>
     <p>When a daily game ends, <i>Share</i> copies the result as a few lines of text to paste anywhere: the score, a row of hearts for each color (in that color for your flowers, white for the computer’s), and how close the call was if the game came down to a measurement.</p>
     <p>There are achievements to find as you play, for doing well and for all sorts of odder things. Each is named when you find it and kept on this device; the list is on the title and in the menu, and Settings chooses whether you are told as they turn up, when the game ends, or not at all.</p>
@@ -261,7 +264,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--cream);outline-offs
 
     <h2 id="hPace">The count</h2>
     <div class="seg" id="segPace" role="group" aria-labelledby="hPace"></div>
-    <p class="note">How fast the flowers are counted at the end. You can still speed it up as it plays.</p>
+    <p class="note">How fast the flowers are counted at the end. Whatever the pace, holding a finger on the screen hurries it along for as long as you hold.</p>
 
     <h2 id="hSound">Sound</h2>
     <div class="seg" id="segSound" role="group" aria-labelledby="hSound"></div>

@@ -56,9 +56,10 @@ async def main():
         sped = False
         for _ in range(220):
             if await page.evaluate("() => __lacuna.fx.final"): break
-            if not sped and await page.evaluate("() => !!__lacuna.count && __lacuna.count.log.length >= 3"):      # watch three pawns at full pace, then press Speed up like a player would
-                await page.locator('#seat0 .acts button.quiet').click(); sped = True
+            if not sped and await page.evaluate("() => !!__lacuna.count && __lacuna.count.log.length >= 3"):      # watch three pawns at full pace, then hold a finger on the pond to hurry the rest, like a player would
+                await page.mouse.move(W / 2, H / 2); await page.mouse.down(); sped = True
             await page.wait_for_timeout(400)
+        if sped: await page.mouse.up()
         await page.wait_for_timeout(700); await page.screenshot(path=PREFIX + 'final.png')
         fin = await page.evaluate("() => ({ say: document.querySelector('#seat0 .say').textContent, pawns: __lacuna.game.state.pawns.length, btn0: [...document.querySelectorAll('#seat0 .acts button')].map(b => b.textContent), btn1: [...document.querySelectorAll('#seat1 .acts button')].map(b => b.textContent) })")
         print('%s %dx%d: %d human turns | first drop on the intended pair %d, reached by tapping the pawn %d, other %d | %s | buttons %s / %s | page errors: %s' % (MODE, W, H, turns, first, cycled, other, fin['say'], fin['btn0'], fin['btn1'], errs or 'none'))

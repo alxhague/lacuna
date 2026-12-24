@@ -544,10 +544,51 @@
   }
   function setRate(r) { var t = now(); CK.v0 = vnow(t); CK.stamp = t; CK.rate = r; armWait(); }
   function syncClock() {
+    syncWake();
     if (!cnt || cnt.done) return;
-    setRate(document.hidden || sheetOpen() ? 0 : hurry ? 5 : PACE[prefs.pace]);
+    setRate(document.hidden || sheetOpen() ? 0 : hurry ? FAST : PACE[prefs.pace]);
   }
-  var PACE = [0.7, 1, 1.8];                                         // slow, steady, quick
+  var PACE = [0.7, 1, 1.8], FAST = 5;                               // slow, steady, quick; and while it is being hurried along
+
+  // Hurrying the count along lasts only as long as something is held down: a finger on the pond or on a seat's
+  // button (any number of them, from either side of the table), or the space bar. Let go of the last and the count
+  // is back at its own pace.
+  var holds = {}, hurry = false;
+  // is a count playing, in the game on screen? (cnt can be left over from a game that was abandoned in the middle of one)
+  function counting() { return !!(G && screen === 'game' && G.state.phase === 'over' && !fx.final && cnt && !cnt.done); }
+  function syncHurry() {
+    var on = false, k, p, bs, i;
+    for (k in holds) on = true;
+    on = on && counting() && !sheetOpen() && !document.hidden;
+    for (p = 0; p < 2; p++) for (bs = seatEl[p].querySelectorAll('.acts .hold'), i = 0; i < bs.length; i++) bs[i].classList.toggle('on', on);
+    if (on === hurry) return;
+    hurry = on; syncClock();
+    if (on) { sfx.tap(); if (!G.hurried) { G.hurried = true; award({ type: 'ui', what: 'hurry' }); } }
+  }
+  function holdStart(id) { if (!counting() || sheetOpen()) return; holds[id] = 1; syncHurry(); }
+  function holdEnd(id) { if (id == null) holds = {}; else delete holds[id]; syncHurry(); }      // no id: everything is let go
+
+  // Nobody touches the screen while the count plays, and a phone dims and locks a screen that nobody touches. So the
+  // page asks the browser to keep the screen on from the start of the count until a little after it ends, time enough
+  // to read how it came out. The browser takes that back by itself when the page is hidden, and the page gives it up
+  // while the count is paused behind a menu. Where a browser has no such thing, or refuses, nothing happens.
+  var wake = { want: false, lock: null, asking: false, timer: 0 }, WAKE_AFTER = 20000;
+  function keepAwake(on) {
+    clearTimeout(wake.timer); wake.timer = 0; wake.want = !!on;
+    if (!on) { if (wake.lock) { var held = wake.lock; wake.lock = null; try { held.release(); } catch (e) { /* already gone */ } } return; }
+    if (wake.lock || wake.asking || document.hidden) return;
+    var asked = null;
+    try { asked = navigator.wakeLock && navigator.wakeLock.request ? navigator.wakeLock.request('screen') : null; } catch (e) { asked = null; }
+    if (!asked || !asked.then) return;
+    wake.asking = true;
+    asked.then(function (lock) {
+      wake.asking = false;
+      if (!wake.want) { try { lock.release(); } catch (e) { /* already gone */ } return; }      // the count ended while the browser was deciding
+      wake.lock = lock;
+      if (lock.addEventListener) lock.addEventListener('release', function () { if (wake.lock === lock) wake.lock = null; });
+    }, function () { wake.asking = false; });
+  }
+  function syncWake() { if (counting()) keepAwake(!document.hidden && !sheetOpen()); }
 
   var TINT = ['242,185,59', '205,211,219'];
   function cellPath(poly) {
@@ -831,7 +872,17 @@
       (buttons || []).forEach(function (b) {
         var btn = el('button', b.cls, b.cls === 'x' ? '' : b.label);
         if (b.cls === 'x') btn.setAttribute('aria-label', b.label);
-        btn.addEventListener('click', function (ev) { ev.preventDefault(); audioUnlock(); b.fn(); });
+        if (b.hold) {
+          // works for as long as it is pressed: letting go, anywhere, is heard by the window (below)
+          btn.addEventListener('pointerdown', function (ev) {
+            if (ev.button) return;
+            ev.preventDefault(); audioUnlock();
+            try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* older browsers */ }
+            holdStart('p' + ev.pointerId);
+          });
+          btn.addEventListener('click', function (ev) { ev.preventDefault(); });
+          if (hurry) btn.classList.add('on');
+        } else btn.addEventListener('click', function (ev) { ev.preventDefault(); audioUnlock(); b.fn(); });
         acts.appendChild(btn);
       });
     }
@@ -869,7 +920,7 @@
         } else text = name + '’s turn.';
       } else if (st.phase === 'resolve' || (st.phase === 'over' && !fx.final)) {      // the count is still playing out on screen
         text = cnt && cnt.say ? cnt.say : st.stuck ? 'No clear lines are left. Every flower goes to the closest pawn.' : 'Every flower left goes to the closest pawn.'; opt.on = true;
-        if (cnt && !cnt.done && (p === 0 || across())) btns.push({ cls: 'quiet', label: hurry ? 'Slow down' : 'Speed up', fn: toggleHurry });
+        if (cnt && !cnt.done && (p === 0 || across())) btns.push({ cls: 'quiet hold', label: 'Hold to speed up', hold: true });      // the same words throughout, so it is the same button from press to release
       } else if (st.phase === 'over') {
         var sc = L.score(st);
         text = sc.winner < 0 ? 'No one took four colors.' : NAMES[sc.winner] + ' wins, ' + sc.colorsWon[sc.winner] + ' colors to ' + sc.colorsWon[1 - sc.winner] + '.'; opt.on = true;
@@ -1069,7 +1120,12 @@
     audioUnlock();
     if (!$('found').hidden) hideFound();                            // a tap on the pond puts the list of achievements away
     if (screen !== 'game' || !G) return;
-    if (G.state.phase === 'resolve' || (G.state.phase === 'over' && !fx.final)) return;      // the count plays itself; its pace has a button
+    if (G.state.phase === 'resolve' || (G.state.phase === 'over' && !fx.final)) {      // the count plays itself: a finger held anywhere hurries it along
+      if (ev.button) return;
+      ev.preventDefault();
+      try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* older browsers */ }
+      holdStart('p' + ev.pointerId); return;
+    }
     if (activePointer !== null || !canTouch()) return;
     ev.preventDefault();
     activePointer = ev.pointerId; try { stage.setPointerCapture(ev.pointerId); } catch (e) { /* older browsers */ }
@@ -1127,8 +1183,20 @@
   stage.addEventListener('pointercancel', function (ev) { pointerEnd(ev, true); });
   document.addEventListener('gesturestart', function (ev) { ev.preventDefault(); });
   document.addEventListener('dblclick', function (ev) { ev.preventDefault(); });
-  document.addEventListener('contextmenu', function (ev) { if (ev.target === stage) ev.preventDefault(); });
+  // letting go, wherever the finger has got to by then; and anything that takes the screen away lets go of everything
+  window.addEventListener('pointerup', function (ev) { holdEnd('p' + ev.pointerId); }, true);
+  window.addEventListener('pointercancel', function (ev) { holdEnd('p' + ev.pointerId); }, true);
+  window.addEventListener('blur', function () { holdEnd(); });
+  document.addEventListener('contextmenu', function (ev) { if (ev.target === stage || (ev.target.closest && ev.target.closest('.acts'))) ev.preventDefault(); });      // a long press is not a right click
+  // the space bar, unless it is some other button's to press; or Enter on the button itself
+  function holdKey(ev) {
+    var tg = ev.target, own = !!(tg && tg.classList && tg.classList.contains('hold'));
+    if (ev.key === 'Enter') return own;
+    return (ev.key === ' ' || ev.key === 'Spacebar') && (own || !tg || !tg.closest || !tg.closest('button, a, input, select, textarea'));
+  }
+  document.addEventListener('keyup', function (ev) { if (ev.key === ' ' || ev.key === 'Spacebar' || ev.key === 'Enter') holdEnd('key'); });      // wherever the focus has got to by then
   document.addEventListener('keydown', function (ev) {
+    if (counting() && !sheetOpen() && holdKey(ev)) { ev.preventDefault(); if (!ev.repeat) holdStart('key'); return; }      // the space bar, held, does what a finger does
     if (ev.key === 'Escape') { if (sheetOpen()) closeSheets(); else if (screen === 'game' && G && ui.sel && !ui.held && !ui.lock) putBack(); }
     if (ev.key === 'Enter' && screen === 'game' && G && canTouch()) { if (ui.sel && !ui.held) confirmPlace(); else if (ui.bonus >= 0) confirmBonus(); }
   });
@@ -1177,7 +1245,7 @@
     if (G.moves.length !== G.state.pawns.length) {                    // a game kept before there was a log: count its pawns, leave their colors unknown
       G.moves = G.state.pawns.map(function (pw) { return { p: pw.p, c: -1, ms: null }; }); G.partial = true;
     }
-    ui = freshUI(); hurry = false; screen = 'game'; turn = null; heldPops = []; hideFound();
+    ui = freshUI(); hurry = false; holds = {}; keepAwake(false); screen = 'game'; turn = null; heldPops = []; hideFound();
     showTitle(false); closeSheets();
     seatEl[0].hidden = seatEl[1].hidden = false; menuBtn.hidden = false;
     applyLayout(); resetView();
@@ -1487,7 +1555,7 @@
 
   function toTitle() {
     if (G) G.token++;
-    screen = 'title'; ui = freshUI(); heldPops = []; hideFound(); knocks = 0;
+    screen = 'title'; ui = freshUI(); heldPops = []; hideFound(); knocks = 0; hurry = false; holds = {}; keepAwake(false);
     seatEl[0].hidden = seatEl[1].hidden = true; menuBtn.hidden = true; closeSheets();
     showTitle(true); buildMainMenu(); applyLayout();
   }
@@ -1582,7 +1650,6 @@
   }
 
   // ------------------------------------------------------------------ the second half: closest pawn takes each flower
-  var hurry = false;
   var CLOSE_MM = 6, CLOSE_MAX = 3;      // leftovers closer than this between the two sides get the ruler; at most this many, the tightest ones
   // The part of the pool nearer to pawn k than to any other pawn, as a polygon in mat millimetres.
   function pawnCell(k) {
@@ -1604,7 +1671,6 @@
   var WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   function word(n) { return n < WORDS.length ? WORDS[n] : String(n); }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-  function toggleHurry() { hurry = !hurry; sfx.tap(); syncClock(); refreshSeats(); if (hurry && G) { G.hurried = true; award({ type: 'ui', what: 'hurry' }); } }
 
   // One pawn at a time: light the water nearest to it, draw a line to each flower it is closest to, send those to its
   // side, clear them off the pond. Flowers too close to call wait for the ruler, which comes out once every pawn has
@@ -1612,7 +1678,7 @@
   // as late as that allows, the ruler's call where a close one can be it, and before it whatever has least riding on it.
   function runCount() {
     var tok = G.token, st = G.state;
-    ui = freshUI(); ui.lock = true; hurry = false;
+    ui = freshUI(); ui.lock = true; hurry = false; holds = {};
     if (waiting) { clearTimeout(waiting.timer); waiting = null; }
     heldPops = heldPops.concat(popQueue.map(function (q) { return q.id; })); popQueue = [];      // achievements still waiting to pop up wait for the end now
     CK = { v0: 0, stamp: now(), rate: 1 };
@@ -1683,6 +1749,8 @@
       C.done = true; kick(900);
       await wait(650); if (!alive()) return;
       fx.final = true; ui.lock = false; G.before = null; persist(); sfx.win();
+      holds = {}; hurry = false;
+      if (wake.want) wake.timer = setTimeout(function () { keepAwake(false); }, WAKE_AFTER);      // long enough to read how it came out, then the screen is the phone's again
       var sc = L.score(st);
       // what it came down to: kept with the day's result, what Share hands over, and what the achievements go by
       var verdict = L.verdict(st, results, plan), rec = G.daily ? dailyRecord(G.daily) : null;
@@ -1878,7 +1946,7 @@
     $(id).hidden = false;                                            // open before anything is found by opening it, so that pops up over the sheet
     if (id === 'how') award({ type: 'ui', what: 'rules' });
     if (id === 'awards') { award({ type: 'ui', what: 'album' }); buildAwards(); }
-    $(id).scrollTop = 0; syncClock();
+    $(id).scrollTop = 0; holdEnd(); syncClock();
   }
   function closeSheets() {
     if (!$('awards').hidden) { awards.seen = clock().t; saveAwards(); }      // what was new on this visit is not new on the next
@@ -1996,7 +2064,7 @@
     }
     window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
-    document.addEventListener('visibilitychange', function () { syncClock(); if (!document.hidden) { dirty = true; kick(50); } else persist(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) holdEnd(); syncClock(); if (!document.hidden) { dirty = true; kick(50); } else persist(); });
   }
   var hotApi = window.claude && window.claude.hot;
   if (hotApi && hotApi.snapshot) { try { hotApi.snapshot(snapshot); } catch (e) { /* ignore */ } }
@@ -2036,7 +2104,7 @@
 
   // handle for automated play-testing
   window.__lacuna = {
-    audit: audit, runCount: function () { runCount(); }, resetView: resetView, refresh: refreshSeats, get count() { return cnt; }, set count(v) { cnt = v; }, get clock() { return CK; }, rate: setRate, loupeSpot: loupeSpot, duelOptics: duelOptics, lines: turnLines, liftVec: liftVec, snapR: snapR, holdR: holdR,
+    audit: audit, runCount: function () { runCount(); }, resetView: resetView, refresh: refreshSeats, get count() { return cnt; }, set count(v) { cnt = v; }, get clock() { return CK; }, rate: setRate, get hurry() { return hurry; }, get holds() { return Object.keys(holds); }, get wake() { return { want: wake.want, held: !!wake.lock, asking: wake.asking, lingering: !!wake.timer }; }, wakeAfter: function (ms) { WAKE_AFTER = ms; }, loupeSpot: loupeSpot, duelOptics: duelOptics, lines: turnLines, liftVec: liftVec, snapR: snapR, holdR: holdR,
     rackScreen: rackScreen, pawnAt: function () { return handPawn(now()); },
     get game() { return G; }, get ui() { return ui; }, get layout() { return LO; }, get fx() { return fx; }, get view() { return V; },
     logic: L, ai: AI, prefs: prefs, think: ponder, start: startGame, toTitle: toTitle, commit: commitMove,

@@ -230,9 +230,10 @@ async def main():
             await pg.evaluate("() => __lacuna.start('ai', { start: 1 })"); await pg.wait_for_timeout(200)
             res = await pg.evaluate(PLAY, {'seed': 11, 'stopAtCount': True})
             await pg.wait_for_timeout(700)
-            for _ in range(60):                                           # the count is playing: press Speed up, as a player would
-                b = pg.locator('#seat0 .acts button.quiet', has_text='Speed up')
-                if await b.count(): await b.click(); break
+            for _ in range(60):                                           # the count is playing: hold the button down for a moment, as a player would
+                b = pg.locator('#seat0 .acts button.hold')
+                if await b.count():
+                    hb = await b.bounding_box(); await pg.mouse.move(hb['x'] + hb['width'] / 2, hb['y'] + hb['height'] / 2); await pg.mouse.down(); await pg.wait_for_timeout(150); await pg.mouse.up(); break
                 await pg.wait_for_timeout(100)
             held = await pg.evaluate("() => __lacuna.awards.held")
             res = await pg.evaluate(PLAY, {'seed': 11}); lst = await listed(pg)

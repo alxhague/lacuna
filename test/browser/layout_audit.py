@@ -49,8 +49,8 @@ async def main():
                         const r = say.getBoundingClientRect(); if (r.width < 1) out.push('say collapsed'); }
                       say.textContent = keep; }
                     // buttons must fit their row
-                    const acts = document.querySelector('#seat0 .acts'); acts.innerHTML = '<button class="quiet">Slow down</button>';
-                    { const ar0 = acts.getBoundingClientRect(); for (const bt of acts.children) { const r = bt.getBoundingClientRect(); if (r.left < ar0.left - 1 || r.right > ar0.right + 1 || r.top < ar0.top - 1 || r.bottom > ar0.bottom + 1) out.push('button "Slow down" spills out of its row'); if (r.height < 40) out.push('button "Slow down" is only ' + Math.round(r.height) + ' pt tall'); } }
+                    const acts = document.querySelector('#seat0 .acts'); acts.innerHTML = '<button class="quiet hold">Hold to speed up</button>';
+                    { const ar0 = acts.getBoundingClientRect(); for (const bt of acts.children) { const r = bt.getBoundingClientRect(); if (r.left < ar0.left - 1 || r.right > ar0.right + 1 || r.top < ar0.top - 1 || r.bottom > ar0.bottom + 1) out.push('button "Hold to speed up" spills out of its row'); if (r.height < 40) out.push('button "Slow down" is only ' + Math.round(r.height) + ' pt tall'); } }
                     acts.innerHTML = '<button class="go">Take this flower</button>';
                     let ar = acts.getBoundingClientRect(); for (const bt of acts.children) { const r = bt.getBoundingClientRect(); if (r.left < ar.left - 1 || r.right > ar.right + 1 || r.top < ar.top - 1 || r.bottom > ar.bottom + 1) out.push('button "' + (bt.textContent || 'x') + '" spills out of its row (' + Math.round(r.width) + 'x' + Math.round(r.height) + ' in ' + Math.round(ar.width) + 'x' + Math.round(ar.height) + ')'); }
                     { const it = __lacuna.layout.seats[0].items.acts, r = it.over; acts.style.left = r.x + 'px'; acts.style.top = r.y + 'px'; acts.style.width = r.w + 'px'; acts.style.height = r.h + 'px'; if (!it.col) acts.classList.add('wrap'); }

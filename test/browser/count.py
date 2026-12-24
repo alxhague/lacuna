@@ -49,10 +49,12 @@ async def main():
             if not says or says[-1] != s['say']: says.append(s['say'])
             mat_counts.append(s['onMat']); rates.add(s['rate']); maybe_seen = max(maybe_seen, s['maybes'])
             if not s['final']: btns.add(tuple(s['btn'])); btns.add(('seat1',) + tuple(s['btn1']))
-            if stray is None and len(seen_pawns) == 1:      # a touch on the pond must not change the pace any more
-                await page.mouse.click(W / 2, H / 2); await page.wait_for_timeout(40); stray = (await page.evaluate(PEEK))['rate']
-            if HURRY and not hurried and len(seen_pawns) >= 2:
-                await page.evaluate("() => [...document.querySelectorAll('#seat0 .acts button')].find(b => b.textContent === 'Speed up').click()"); hurried = True
+            if stray is None and len(seen_pawns) == 1:      # a finger held on the pond hurries the count along, and only for as long as it is held
+                await page.mouse.move(W / 2, H / 2); await page.mouse.down(); await page.wait_for_timeout(60); held = (await page.evaluate(PEEK))['rate']
+                await page.mouse.up(); await page.wait_for_timeout(40); stray = (held, (await page.evaluate(PEEK))['rate'])
+                if FAST: await page.evaluate("() => __lacuna.rate(8)")
+            if HURRY and not hurried and len(seen_pawns) >= 2:      # and from here a player keeps a finger down to the end
+                await page.mouse.move(W / 2, H / 2); await page.mouse.down(); hurried = True
             if s['pawn'] >= 0 and s['links'] >= 2 and s['gone'] == 0 and 'spokes' not in shots: await page.wait_for_timeout(330); await page.screenshot(path=PREFIX + 'spokes.png'); shots.add('spokes')
             if s['pawn'] >= 0 and s['maybes'] >= 1 and s['gone'] == 0 and 'maybe' not in shots: await page.wait_for_timeout(300); await page.screenshot(path=PREFIX + 'maybe.png'); shots.add('maybe')
             if s['pawn'] >= 3 and s['links'] >= 1 and s['gone'] >= 1 and 'leaving' not in shots: await page.screenshot(path=PREFIX + 'leaving.png'); shots.add('leaving')
@@ -71,11 +73,13 @@ async def main():
             await page.wait_for_timeout(50)
             if time.time() - t0 > 260: print('  TIMEOUT'); break
         took = time.time() - t0
+        still = await page.evaluate("() => ({ hurry: __lacuna.hurry, holds: __lacuna.holds })")      # the finger is still down, if one was: the count being over has let go of it
+        if HURRY: await page.mouse.up()
         await page.wait_for_timeout(350); await page.screenshot(path=PREFIX + 'end1.png'); await page.wait_for_timeout(2400); await page.screenshot(path=PREFIX + 'end2.png')
         end = await page.evaluate("() => ({ log: __lacuna.count.log, onMat: __lacuna.view.fl.filter(x => x.loc !== 'tray').length, say0: document.querySelector('#seat0 .say').textContent, say1: document.querySelector('#seat1 .say').textContent, btn0: [...document.querySelectorAll('#seat0 .acts button')].map(b => b.textContent), cells: __lacuna.count.cells.length, sc: __lacuna.logic.score(__lacuna.game.state), trays: [0, 1].map(p => __lacuna.view.fl.filter(x => x.loc === 'tray' && x.sp === p).length), sides: __lacuna.view.fl.map(x => x.sp), audit: __lacuna.audit(), plan: __lacuna.count.plan, landed: __lacuna.view.fl.map((v, i) => ({ i: i, t: v.land || 0 })).filter(x => x.t > 0).sort((a, b) => a.t - b.t).map(x => x.i), pairs: __lacuna.count.plan.ruler.map(i => { const r = __lacuna.logic.nearest(__lacuna.game.state, __lacuna.game.state.flowers[i]); return [r.mine.pawn, r.rival.pawn]; }), names: window.LACUNA_ASSETS.flowers.map(f => f.name) })")
         says = await page.evaluate('() => window.__says')
         pawn_log = [e for e in end['log'] if 'pawn' in e]; round_log = [e for e in end['log'] if 'duel' in e]; duel_log = [e for e in round_log if not e['tied']]; tied_log = [e for e in round_log if e['tied']]
-        print('  the count took %.1f s%s; prompts seen: %d' % (took, ' (after pressing Speed up at the second pawn)' if HURRY else '', len(says)))
+        print('  the count took %.1f s%s; prompts seen: %d' % (took, ' (with a finger held down from the second pawn on)' if HURRY else '', len(says)))
         plan = end['plan']; order = [a['pawn'] for a in plan['acts'] if 'pawn' in a]; turn_log = [e for e in end['log'] if 'took' in e]
         it = iter(order); in_order = all(any(k == o for o in it) for k in seen_pawns)
         check('one pawn at a time, all twelve, each once, in the order chosen for the count', [e['pawn'] for e in turn_log] == order and sorted(order) == list(range(12)) and in_order, (seen_pawns, order))
@@ -114,10 +118,10 @@ async def main():
         check('every flower went to the side the rules give it', end['sides'] == info['owners'] and sum(end['trays']) == 49, end['trays'])
         check('result announced on both sides, with the buttons', end['say0'] == end['say1'] and ' wins, ' in end['say0'] and 'Play again' in end['btn0'], (end['say0'], end['btn0']))
         check('per-pawn prompts name what each pawn takes', any(x.startswith('Closest to this gold pawn: ') for x in says) and any(x.startswith('Closest to this silver pawn: ') for x in says), says[:6])
-        want_btns = {('Speed up',), ('seat1', 'Speed up')} if MODE == '2p' else {('Speed up',), ('seat1',)}
-        if HURRY: want_btns |= {('Slow down',)} | ({('seat1', 'Slow down')} if MODE == '2p' else set())
-        check('a Speed up button for each person at the table, and a touch on the pond changes nothing', btns == want_btns and stray == (8 if FAST else 0.7), (btns, stray))
-        if HURRY: check('Speed up ran the rest five times as fast as usual', rates == ({8, 5} if FAST else {0.7, 5}), rates)
+        want_btns = {('Hold to speed up',), ('seat1', 'Hold to speed up')} if MODE == '2p' else {('Hold to speed up',), ('seat1',)}
+        check('a button to hold for each person at the table, the same one throughout; a finger held on the pond runs the count at 5, and lifting it puts the pace back', btns == want_btns and stray == (5, 0.7), (btns, stray))
+        if HURRY: check('held down from the second pawn on, the rest ran five times as fast as usual', rates == ({8, 5} if FAST else {0.7, 5}), rates)
+        check('the count ending lets go of whatever was held', still == {'hurry': False, 'holds': []}, still)
         check('tray layout still clean at the end', not end['audit'].get('problems'), end['audit'].get('problems'))
         check('no page errors', not errs, errs)
         for x in says: print('     "%s"' % x)

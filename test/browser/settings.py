@@ -77,11 +77,12 @@ async def main():
         check('changing the level there changes it for the game in hand, and in the saved copy of it', g == {'skill': 2, 'saved': 2, 'pref': 2, 'rate': 0}, g)
         await page.evaluate("() => document.querySelector('#settings .close').click()"); await page.wait_for_timeout(80)
         rq = await page.evaluate("() => __lacuna.clock.rate")
-        await page.locator('#seat0 .acts button.quiet').click(); await page.wait_for_timeout(60); rh = await page.evaluate("() => __lacuna.clock.rate")
-        await page.locator('#seat0 .acts button.quiet').click(); await page.wait_for_timeout(60)
+        hb = await page.locator('#seat0 .acts button.hold').bounding_box()
+        await page.mouse.move(hb['x'] + hb['width'] / 2, hb['y'] + hb['height'] / 2); await page.mouse.down(); await page.wait_for_timeout(60); rh = await page.evaluate("() => __lacuna.clock.rate")
+        await page.mouse.up(); await page.wait_for_timeout(60); rq2 = await page.evaluate("() => __lacuna.clock.rate")
         await page.locator('#menuBtn').click(); await page.evaluate(CLICK, ['#pauseMenu', 'Settings']); await page.evaluate(CLICK, ['#segPace', 'Steady']); await page.evaluate("() => document.querySelector('#settings .close').click()"); await page.wait_for_timeout(80)
         rs = await page.evaluate("() => __lacuna.clock.rate")
-        check('the count picks up again at the pace chosen: quick %.1f, steady %.1f, and Speed up still overrides it (%.0f)' % (rq, rs, rh), rq == 1.8 and rs == 1 and rh == 5, (rq, rs, rh))
+        check('the count picks up again at the pace chosen: quick %.1f, steady %.1f; holding the button still overrides it (%.0f), and letting go gives the chosen pace back (%.1f)' % (rq, rs, rh, rq2), rq == 1.8 and rs == 1 and rh == 5 and rq2 == 1.8, (rq, rs, rh, rq2))
 
         print('the level chosen is the level played')
         seen = await page.evaluate("""async () => { const AI = __lacuna.ai, real = AI.thinkAbout, got = []; AI.thinkAbout = function (st, level, rng, opts) { got.push([level, opts && opts.ms]); return real.call(AI, st, level, rng, opts); };
